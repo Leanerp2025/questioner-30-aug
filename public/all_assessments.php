@@ -362,58 +362,76 @@ try {
                     $fields[$field] = isset($data[$field]) ? (string)$data[$field] : $default;
                 }
                 
+                // Check if there's any actual content to update
+                $hasContent = false;
+                foreach ($fields as $field => $value) {
+                    if (!empty(trim($value))) {
+                        $hasContent = true;
+                        break;
+                    }
+                }
+                
+                // Skip this submission if no content was entered
+                if (!$hasContent) {
+                    if (isset($_GET['debug']) && $_GET['debug'] == '1') {
+                        echo '<div style="background:#fff3cd; border:1px solid #ffeaa7; padding:0.5em; margin:0.5em; border-radius:4px; color:#856404; font-size:12px;">';
+                        echo '<strong>⚠️ Skipping Submission ID ' . $submission_id . ':</strong> No content entered for general details.';
+                        echo '</div>';
+                    }
+                    continue; // Skip submissions with no content
+                }
+                
                 // Check if general details exist, if not create them
                 $checkStmt = $pdo->prepare("SELECT id FROM general_details WHERE submission_id = ?");
                 $checkStmt->execute([$submission_id]);
                 
                 if ($checkStmt->rowCount() > 0) {
-                    // Update existing general details
-                    $updateStmt = $pdo->prepare("UPDATE general_details SET company_name=?, annual_turnover=?, number_of_units=?, company_type=?, plant_capacity=?, total_manpower=?, operating_hours=?, number_of_dept=?, ot_policy=?, incentive_policy=?, vision=?, mission=?, major_customers=?, major_products=?, required_improvements=?, current_projects=?, expansion_plan=?, erp_usage=? WHERE submission_id=?");
-                    $updateStmt->execute([
-                        $fields['company_name'],
-                        $fields['annual_turnover'],
-                        $fields['number_of_units'],
-                        $fields['company_type'],
-                        $fields['plant_capacity'],
-                        $fields['total_manpower'],
-                        $fields['operating_hours'],
-                        $fields['number_of_dept'],
-                        $fields['ot_policy'],
-                        $fields['incentive_policy'],
-                        $fields['vision'],
-                        $fields['mission'],
-                        $fields['major_customers'],
-                        $fields['major_products'],
-                        $fields['required_improvements'],
-                        $fields['current_projects'],
-                        $fields['expansion_plan'],
-                        $fields['erp_usage'],
-                        $submission_id
-                    ]);
+                    // Update existing general details - only update fields with content
+                    $updateFields = [];
+                    $updateValues = [];
+                    
+                    foreach ($fields as $field => $value) {
+                        if (!empty(trim($value))) {
+                            $updateFields[] = "$field = ?";
+                            $updateValues[] = $value;
+                        }
+                    }
+                    
+                    if (!empty($updateFields)) {
+                        $updateValues[] = $submission_id; // Add submission_id for WHERE clause
+                        $updateStmt = $pdo->prepare("UPDATE general_details SET " . implode(', ', $updateFields) . " WHERE submission_id = ?");
+                        $updateStmt->execute($updateValues);
+                        
+                        if (isset($_GET['debug']) && $_GET['debug'] == '1') {
+                            echo '<div style="background:#d4edda; border:1px solid #c3e6cb; padding:0.5em; margin:0.5em; border-radius:4px; color:#155724; font-size:12px;">';
+                            echo '<strong>✅ Updated Submission ID ' . $submission_id . ':</strong> Fields with content: ' . implode(', ', array_keys(array_filter($fields, function($v) { return !empty(trim($v)); })));
+                            echo '</div>';
+                        }
+                    }
                 } else {
-                    // Insert new general details
-                    $insertStmt = $pdo->prepare("INSERT INTO general_details (submission_id, company_name, annual_turnover, number_of_units, company_type, plant_capacity, total_manpower, operating_hours, number_of_dept, ot_policy, incentive_policy, vision, mission, major_customers, major_products, required_improvements, current_projects, expansion_plan, erp_usage) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
-                    $insertStmt->execute([
-                        $submission_id,
-                        $fields['company_name'],
-                        $fields['annual_turnover'],
-                        $fields['number_of_units'],
-                        $fields['company_type'],
-                        $fields['plant_capacity'],
-                        $fields['total_manpower'],
-                        $fields['operating_hours'],
-                        $fields['number_of_dept'],
-                        $fields['ot_policy'],
-                        $fields['incentive_policy'],
-                        $fields['vision'],
-                        $fields['mission'],
-                        $fields['major_customers'],
-                        $fields['major_products'],
-                        $fields['required_improvements'],
-                        $fields['current_projects'],
-                        $fields['expansion_plan'],
-                        $fields['erp_usage']
-                    ]);
+                    // Insert new general details - only insert fields with content
+                    $insertFields = ['submission_id'];
+                    $insertValues = [$submission_id];
+                    $placeholders = ['?'];
+                    
+                    foreach ($fields as $field => $value) {
+                        if (!empty(trim($value))) {
+                            $insertFields[] = $field;
+                            $insertValues[] = $value;
+                            $placeholders[] = '?';
+                        }
+                    }
+                    
+                    if (count($insertFields) > 1) { // More than just submission_id
+                        $insertStmt = $pdo->prepare("INSERT INTO general_details (" . implode(', ', $insertFields) . ") VALUES (" . implode(', ', $placeholders) . ")");
+                        $insertStmt->execute($insertValues);
+                        
+                        if (isset($_GET['debug']) && $_GET['debug'] == '1') {
+                            echo '<div style="background:#d1ecf1; border:1px solid #bee5eb; padding:0.5em; margin:0.5em; border-radius:4px; color:#0c5460; font-size:12px;">';
+                            echo '<strong>🆕 Inserted new general details for Submission ID ' . $submission_id . ':</strong> Fields: ' . implode(', ', array_slice($insertFields, 1));
+                            echo '</div>';
+                        }
+                    }
                 }
                 $updatedCount++;
             }
@@ -599,24 +617,63 @@ try {
         // Remove the old general details section since we moved it above
         
         // Answers
-        $answers = $pdo->prepare("SELECT id, submission_id, section_name, question_number, rating, remarks, image_path FROM answers WHERE submission_id = ? ORDER BY section_name, question_number+0, question_number");
-        $answers->execute([$sub['id']]);
-        $ans = $answers->fetchAll(PDO::FETCH_ASSOC);
+        try {
+            // First check if answers table exists and has the correct structure
+            $tableCheck = $pdo->query("SHOW TABLES LIKE 'answers'");
+            if ($tableCheck->rowCount() == 0) {
+                echo '<div style="margin:1em 0; padding:1em; background:#f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; color: #721c24;">';
+                echo '<strong>❌ Error:</strong> The answers table does not exist in the database.';
+                echo '</div>';
+                return;
+            }
+            
+            // Check if id column exists
+            $columnCheck = $pdo->query("SHOW COLUMNS FROM answers LIKE 'id'");
+            if ($columnCheck->rowCount() == 0) {
+                echo '<div style="margin:1em 0; padding:1em; background:#f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; color: #721c24;">';
+                echo '<strong>❌ Error:</strong> The answers table does not have an id column.';
+                echo '</div>';
+                return;
+            }
+            
+            $answers = $pdo->prepare("SELECT id, submission_id, section_name, question_number, rating, remarks, image_path FROM answers WHERE submission_id = ? ORDER BY section_name, question_number+0, question_number");
+            $answers->execute([$sub['id']]);
+            $ans = $answers->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Exception $e) {
+            echo '<div style="margin:1em 0; padding:1em; background:#f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; color: #721c24;">';
+            echo '<strong>❌ Database Error:</strong> ' . htmlspecialchars($e->getMessage());
+            echo '</div>';
+            return;
+        }
         
         // Debug: Show what answers were fetched
         if (isset($_GET['debug']) && $_GET['debug'] == '1') {
-            echo '<!-- Debug: Fetched ' . count($ans) . ' answers for submission ' . $sub['id'] . ' -->';
-            if (count($ans) > 0) {
-                echo '<!-- Debug: First answer data: ' . print_r($ans[0], true) . ' -->';
-            }
+            echo '<div style="background:#e3f2fd; border:1px solid #2196f3; padding:1em; margin:1em; border-radius:5px; color:#1976d2;">';
+            echo '<h4>🔍 Debug: Answers Data for Submission ' . $sub['id'] . '</h4>';
+            echo '<p><strong>Total answers fetched:</strong> ' . count($ans) . '</p>';
             
-            // Check table structure
-            try {
-                $structure = $pdo->query("DESCRIBE answers")->fetchAll(PDO::FETCH_ASSOC);
-                echo '<!-- Debug: Answers table structure: ' . print_r($structure, true) . ' -->';
-            } catch (Exception $e) {
-                echo '<!-- Debug: Error checking table structure: ' . $e->getMessage() . ' -->';
+            if (count($ans) > 0) {
+                echo '<p><strong>First answer data:</strong></p>';
+                echo '<pre style="background:#f8f9fa; padding:1em; border-radius:4px; font-size:12px;">' . print_r($ans[0], true) . '</pre>';
+                
+                echo '<p><strong>All answer IDs:</strong> ' . implode(', ', array_column($ans, 'id')) . '</p>';
+                
+                // Check table structure
+                try {
+                    $structure = $pdo->query("DESCRIBE answers")->fetchAll(PDO::FETCH_ASSOC);
+                    echo '<p><strong>Answers table structure:</strong></p>';
+                    echo '<ul>';
+                    foreach ($structure as $col) {
+                        echo '<li><strong>' . $col['Field'] . '</strong> - ' . $col['Type'] . ' - ' . $col['Key'] . '</li>';
+                    }
+                    echo '</ul>';
+                } catch (Exception $e) {
+                    echo '<p><strong>Error checking table structure:</strong> ' . htmlspecialchars($e->getMessage()) . '</p>';
+                }
+            } else {
+                echo '<p><strong>No answers found for this submission!</strong></p>';
             }
+            echo '</div>';
         }
         
         if ($ans) {
@@ -626,29 +683,6 @@ try {
                     if ($current_section !== '') echo '</table>';
                     $current_section = $a['section_name'];
                     echo '<h5 style="margin:1em 0 0.5em 0; color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 5px;">Section: ' . htmlspecialchars($current_section) . '</h5>';
-                    
-                    // Fetch and display section descriptions
-                    $descStmt = $pdo->prepare("SELECT id, fill_number, description FROM section_descriptions WHERE submission_id = ? AND section_name = ? ORDER BY fill_number");
-                    $descStmt->execute([$sub['id'], $current_section]);
-                    $descs = $descStmt->fetchAll(PDO::FETCH_ASSOC);
-                    
-                    if ($descs) {
-                        echo '<div style="margin-bottom:1.5em; padding:1em; background:linear-gradient(135deg, #e3f2fd 0%, #f3e5f5 100%); border: 2px solid #2196f3; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">';
-                        echo '<h6 style="margin:0 0 0.8em 0; color: #1976d2; font-size: 16px; font-weight: bold;">📝 Section Descriptions (Editable):</h6>';
-                        foreach ($descs as $dr) {
-                            $fillLabel = ($dr['fill_number'] == 1) ? 'Initial Fill' : 'Fill ' . intval($dr['fill_number']);
-                            echo '<div style="margin-bottom:1em; padding:0.8em; background:rgba(255,255,255,0.9); border-radius: 8px; border: 1px solid #e9ecef;">';
-                            echo '<label style="display:block; margin-bottom:0.3em; font-weight:bold; color: #1565c0; font-size: 13px;">' . $fillLabel . ':</label>';
-                            echo '<textarea name="section_descriptions[' . $dr['id'] . '][description]" rows="3" style="width:100%; padding:0.5em; border:1px solid #ddd; border-radius:4px; font-size:12px; resize:vertical;">' . htmlspecialchars($dr['description']) . '</textarea>';
-                            echo '</div>';
-                        }
-                        echo '</div>';
-                    } else {
-                        // Show message if no descriptions found
-                        echo '<div style="margin-bottom:1em; padding:0.5em; background:#fff3cd; border: 1px solid #ffeaa7; border-radius: 5px; color: #856404;">';
-                        echo '<small>ℹ️ No section description provided for this section.</small>';
-                        echo '</div>';
-                    }
                     
                     echo '<table border="1" cellpadding="6" cellspacing="0" style="width:100%;margin-bottom:1em;background:#fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">';
                     echo '<tr style="background:linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);"><th style="padding: 12px; border: none;">Q#</th><th style="padding: 12px; border: none;">Rating</th><th style="padding: 12px; border: none;">Remarks</th><th style="padding: 12px; border: none;">Image</th></tr>';
@@ -661,6 +695,11 @@ try {
                     echo '<!-- Debug: Answer ID from DB: ' . $aid . ' -->';
                     echo '<!-- Debug: Full answer data: ' . print_r($a, true) . ' -->';
                     echo '<!-- Debug: Available keys: ' . implode(', ', array_keys($a)) . ' -->';
+                    
+                    // Show what form fields will be generated
+                    echo '<!-- Debug: Will generate form fields: -->';
+                    echo '<!--   Rating: answers[' . $aid . '][rating] -->';
+                    echo '<!--   Remarks: answers[' . $aid . '][remarks] -->';
                 }
                 
                 // Ensure we have a valid answer ID - this is critical for form submission
@@ -684,6 +723,11 @@ try {
                 echo '</tr>';
             }
             if ($current_section !== '') echo '</table>';
+        } else {
+            // Show message if no answers found
+            echo '<div style="margin:1em 0; padding:1em; background:#fff3cd; border: 1px solid #ffeaa7; border-radius: 5px; color: #856404;">';
+            echo '<strong>ℹ️ No answers found for this assessment.</strong> This assessment may not have been completed yet.';
+            echo '</div>';
         }
         echo '<div style="margin:1em 0;">'
             . '<a href="download_pdf.php?id=' . $sub['id'] . '" class="btn btn-primary" style="margin-right:0.5em;" target="_blank">📄 Download PDF</a> '

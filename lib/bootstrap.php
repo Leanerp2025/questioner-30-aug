@@ -152,6 +152,30 @@ function ensure_schema(): void {
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
 	);
 
+	// Ensure 'id' column exists in answers table
+	try {
+		$col = $pdo->query("SHOW COLUMNS FROM `answers` LIKE 'id'")->fetch();
+		if (!$col) {
+			try {
+				$pdo->exec("ALTER TABLE answers ADD COLUMN id INT AUTO_INCREMENT PRIMARY KEY FIRST");
+			} catch (PDOException $inner) {
+				// If primary key already exists, drop it and add 'id'
+				if (strpos($inner->getMessage(), 'Multiple primary key defined') !== false) {
+					try {
+						$pdo->exec("ALTER TABLE answers DROP PRIMARY KEY");
+						$pdo->exec("ALTER TABLE answers ADD COLUMN id INT AUTO_INCREMENT PRIMARY KEY FIRST");
+					} catch (PDOException $inner2) {
+						error_log("Could not add id column after dropping primary key: " . $inner2->getMessage());
+					}
+				} else {
+					error_log("Could not add id column to answers table: " . $inner->getMessage());
+				}
+			}
+		}
+	} catch (PDOException $e) {
+		error_log("Error checking id column in answers table: " . $e->getMessage());
+	}
+
 	$pdo->exec(
 		"CREATE TABLE IF NOT EXISTS section_descriptions (
 			id INT AUTO_INCREMENT PRIMARY KEY,
