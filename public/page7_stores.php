@@ -37,13 +37,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo = db();
         ensure_schema();
         if (!isset($_SESSION['temp_submission_id'])) {
-            $stmt = $pdo->prepare("INSERT INTO submissions (organization_name, location, assessment_date, meeting_members, general_details) VALUES (?,?,?,?,?)");
+            $stmt = $pdo->prepare("INSERT INTO submissions (organization_name, location, assessment_date, name, designation) VALUES (?,?,?,?,?)");
             $stmt->execute([
                 $_SESSION['assessment_data']['organization_name'] ?? '',
                 $_SESSION['assessment_data']['location'] ?? '',
                 $_SESSION['assessment_data']['assessment_date'] ?? date('Y-m-d'),
-                json_encode($_SESSION['assessment_data']['meeting_members'] ?? []),
-                json_encode($_SESSION['assessment_data']['general_details'] ?? [])
+                $_SESSION['assessment_data']['name'] ?? '', $_SESSION['assessment_data']['designation'] ?? '',
+                
             ]);
             $_SESSION['temp_submission_id'] = $pdo->lastInsertId();
         }
@@ -79,13 +79,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo = db();
         ensure_schema();
         if (!isset($_SESSION['temp_submission_id'])) {
-            $stmt = $pdo->prepare("INSERT INTO submissions (organization_name, location, assessment_date, meeting_members, general_details) VALUES (?,?,?,?,?)");
+            $stmt = $pdo->prepare("INSERT INTO submissions (organization_name, location, assessment_date, name, designation) VALUES (?,?,?,?,?)");
             $stmt->execute([
                 $_SESSION['assessment_data']['organization_name'] ?? '',
                 $_SESSION['assessment_data']['location'] ?? '',
                 $_SESSION['assessment_data']['assessment_date'] ?? date('Y-m-d'),
-                json_encode($_SESSION['assessment_data']['meeting_members'] ?? []),
-                json_encode($_SESSION['assessment_data']['general_details'] ?? [])
+                $_SESSION['assessment_data']['name'] ?? '', $_SESSION['assessment_data']['designation'] ?? '',
+                
             ]);
             $_SESSION['temp_submission_id'] = $pdo->lastInsertId();
         }
@@ -122,13 +122,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ensure_schema();
         // Ensure submission exists
         if (!isset($_SESSION['temp_submission_id'])) {
-            $stmt = $pdo->prepare("INSERT INTO submissions (organization_name, location, assessment_date, meeting_members, general_details) VALUES (?,?,?,?,?)");
+            $stmt = $pdo->prepare("INSERT INTO submissions (organization_name, location, assessment_date, name, designation) VALUES (?,?,?,?,?)");
             $stmt->execute([
                 $_SESSION['assessment_data']['organization_name'] ?? '',
                 $_SESSION['assessment_data']['location'] ?? '',
                 $_SESSION['assessment_data']['assessment_date'] ?? date('Y-m-d'),
-                json_encode($_SESSION['assessment_data']['meeting_members'] ?? []),
-                json_encode($_SESSION['assessment_data']['general_details'] ?? [])
+                $_SESSION['assessment_data']['name'] ?? '', $_SESSION['assessment_data']['designation'] ?? '',
+                
             ]);
             $_SESSION['temp_submission_id'] = $pdo->lastInsertId();
         }
@@ -163,12 +163,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $_SESSION['assessment_data'][$section]['fill_count']++;
         }
-        // Finalize submission
-        $stmt = $pdo->prepare("UPDATE submissions SET finalized=1 WHERE id=?");
-        $stmt->execute([$submission_id]);
-        session_destroy();
-        header('Location: index.php?success=1');
-        exit;
+        // Redirect to submit.php for final submission processing
+		header('Location: submit.php');
+		exit;
     }
 }
 

@@ -27,8 +27,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     if (empty($_POST['assessment_date'])) {
         $errors[] = "Assessment Date is required.";
     }
-    if (empty($_POST['member_name']) || empty(array_filter($_POST['member_name']))) {
-        $errors[] = "At least one Member Name is required.";
+    if (empty($_POST['member_name'])) {
+        $errors[] = "Member Name is required.";
     }
 
     // --- Process if valid ---
@@ -38,39 +38,74 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $_SESSION['assessment_data']['assessment_date'] = $_POST['assessment_date'] ?? date('Y-m-d');
         $_SESSION['assessment_data']['location'] = $_POST['location'] ?? '';
 
-        // Store meeting members
-        $_SESSION['assessment_data']['meeting_members'] = [];
-        if (isset($_POST['member_name'])) {
-            foreach ($_POST['member_name'] as $key => $name) {
-                if (!empty($name)) {
-                    $_SESSION['assessment_data']['meeting_members'][] = [
-                        'name' => $name,
-                        'designation' => $_POST['member_designation'][$key] ?? ''
-                    ];
-                }
-            }
-        }
-        // Correctly read general details from the $_POST['general_details'] array
-        $_SESSION['assessment_data']['general_details'] = [];
-        if (isset($_POST['general_details']) && is_array($_POST['general_details'])) {
-            foreach ($_POST['general_details'] as $key => $value) {
-                $_SESSION['assessment_data']['general_details'][$key] = $value;
-            }
-        }
+        // Store single member information
+        $_SESSION['assessment_data']['name'] = $_POST['member_name'] ?? '';
+        $_SESSION['assessment_data']['designation'] = $_POST['member_designation'] ?? '';
+
+        // Store general details
+        $general_details = [
+            'company_name' => $_POST['company_name'] ?? '',
+            'annual_turnover' => $_POST['annual_turnover'] ?? '',
+            'number_of_units' => $_POST['number_of_units'] ?? '',
+            'company_type' => $_POST['company_type'] ?? '',
+            'plant_capacity' => $_POST['plant_capacity'] ?? '',
+            'total_manpower' => $_POST['total_manpower'] ?? '',
+            'operating_hours' => $_POST['operating_hours'] ?? '',
+            'number_of_dept' => $_POST['number_of_dept'] ?? '',
+            'ot_policy' => $_POST['ot_policy'] ?? '',
+            'incentive_policy' => $_POST['incentive_policy'] ?? '',
+            'vision' => $_POST['vision'] ?? '',
+            'mission' => $_POST['mission'] ?? '',
+            'major_customers' => $_POST['major_customers'] ?? '',
+            'major_products' => $_POST['major_products'] ?? '',
+            'required_improvements' => $_POST['required_improvements'] ?? '',
+            'current_projects' => $_POST['current_projects'] ?? '',
+            'expansion_plan' => $_POST['expansion_plan'] ?? '',
+            'erp_usage' => $_POST['erp_usage'] ?? ''
+        ];
+        $_SESSION['assessment_data']['general_details'] = $general_details;
+
         // Create a submission in the database if not already present
         require_once '../lib/bootstrap.php';
         ensure_schema();
         $pdo = db();
         if (!isset($_SESSION['temp_submission_id'])) {
-            $stmt = $pdo->prepare("INSERT INTO submissions (organization_name, location, assessment_date, meeting_members, general_details) VALUES (?,?,?,?,?)");
+            $stmt = $pdo->prepare("INSERT INTO submissions (organization_name, location, assessment_date, name, designation) VALUES (?,?,?,?,?)");
             $stmt->execute([
                 $_SESSION['assessment_data']['organization_name'],
                 $_SESSION['assessment_data']['location'],
                 $_SESSION['assessment_data']['assessment_date'],
-                json_encode($_SESSION['assessment_data']['meeting_members']),
-                json_encode($_SESSION['assessment_data']['general_details'])
+                $_SESSION['assessment_data']['name'],
+                $_SESSION['assessment_data']['designation']
             ]);
             $_SESSION['temp_submission_id'] = $pdo->lastInsertId();
+
+            // Insert general details into separate table
+            if (!empty($_SESSION['assessment_data']['general_details'])) {
+                $gd = $_SESSION['assessment_data']['general_details'];
+                $stmtGD = $pdo->prepare("INSERT INTO general_details (submission_id, company_name, annual_turnover, number_of_units, company_type, plant_capacity, total_manpower, operating_hours, number_of_dept, ot_policy, incentive_policy, vision, mission, major_customers, major_products, required_improvements, current_projects, expansion_plan, erp_usage) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+                $stmtGD->execute([
+                    $_SESSION['temp_submission_id'],
+                    $gd['company_name'],
+                    $gd['annual_turnover'],
+                    $gd['number_of_units'],
+                    $gd['company_type'],
+                    $gd['plant_capacity'],
+                    $gd['total_manpower'],
+                    $gd['operating_hours'],
+                    $gd['number_of_dept'],
+                    $gd['ot_policy'],
+                    $gd['incentive_policy'],
+                    $gd['vision'],
+                    $gd['mission'],
+                    $gd['major_customers'],
+                    $gd['major_products'],
+                    $gd['required_improvements'],
+                    $gd['current_projects'],
+                    $gd['expansion_plan'],
+                    $gd['erp_usage']
+                ]);
+            }
         }
         header("Location: page2_dwm.php");
         exit;
@@ -118,7 +153,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         <div style="display: flex; justify-content: space-between; align-items: center;">
             <h1 class="main-title">Assessment Details</h1>
             <!-- Removed Start New Assessment button -->
-</div>
+        </div>
+        
 		<form action="index.php" method="post">
 			<style>
 				.form-control {
@@ -154,104 +190,93 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
 			<hr style="margin: 2rem 0; border: 0; border-top: 1px solid var(--border-color);">
 
-			<h3>Meeting Members</h3>
-			<style> /* Small component-specific style */
-				.member-row{display:grid;grid-template-columns:1fr auto;gap:1rem;margin-bottom:1rem;align-items:flex-end;}
-			</style>
-			<div id="members-container">
-				<div class="member-row">
-			<div>
-						<div class="form-group">
-							<label class="form-label">Name <span style="color: #dc3545;">*</span></label>
-							<input class="form-control" name="member_name[]" placeholder="Full Name" required>
-						</div>
-						<div class="form-group">
-							<label class="form-label">Designation</label>
-							<input class="form-control" name="member_designation[]" placeholder="e.g. CEO, Plant Head">
+			<h3>Member Information</h3>
+			<div class="form-group">
+				<label class="form-label">Name <span style="color: #dc3545;">*</span></label>
+				<input class="form-control" name="member_name" placeholder="Full Name" required>
 			</div>
+			<div class="form-group">
+				<label class="form-label">Designation</label>
+				<input class="form-control" name="member_designation" placeholder="e.g. CEO, Plant Head">
 			</div>
-					<button type="button" class="btn btn-outline-secondary remove-member" style="display:none;margin-bottom:1rem;">Remove</button>
-			</div>
-		</div>
-			<button id="add-member" type="button" class="btn btn-outline-secondary">+ Add Member</button>
 
 			<hr style="margin: 2rem 0; border: 0; border-top: 1px solid var(--border-color);">
 
 			<h3>GENERAL DETAILS</h3>
-			<div>
-				<div class="form-group">
-					<label class="form-label">Company Name</label>
-					<textarea class="form-control" name="general_details[company_name]" rows="1"></textarea>
-				</div>
-				<div class="form-group">
-					<label class="form-label">Annual turnover</label>
-					<textarea class="form-control" name="general_details[annual_turnover]" rows="1"></textarea>
-				</div>
-				<div class="form-group">
-					<label class="form-label">Number of units</label>
-					<textarea class="form-control" name="general_details[number_of_units]" rows="1"></textarea>
-				</div>
-				<div class="form-group">
-					<label class="form-label">Company type</label>
-					<textarea class="form-control" name="general_details[company_type]" rows="1"></textarea>
-				</div>
-				<div class="form-group">
-					<label class="form-label">Plant Capacity</label>
-					<textarea class="form-control" name="general_details[plant_capacity]" rows="1"></textarea>
-				</div>
-				<div class="form-group">
-					<label class="form-label">Total Manpower</label>
-					<textarea class="form-control" name="general_details[total_manpower]" rows="1"></textarea>
-				</div>
-				<div class="form-group">
-					<label class="form-label">Operating hours</label>
-					<textarea class="form-control" name="general_details[operating_hours]" rows="1"></textarea>
-				</div>
-				<div class="form-group">
-					<label class="form-label">No of Dept</label>
-					<textarea class="form-control" name="general_details[no_of_dept]" rows="1"></textarea>
-				</div>
-				<div class="form-group">
-					<label class="form-label">O.T Policy</label>
-					<textarea class="form-control" name="general_details[ot_policy]" rows="1"></textarea>
-				</div>
-				<div class="form-group">
-					<label class="form-label">Incentive policy</label>
-					<textarea class="form-control" name="general_details[incentive_policy]" rows="1"></textarea>
-				</div>
-				<div class="form-group">
-					<label class="form-label">Vision</label>
-					<textarea class="form-control" name="general_details[vision]" rows="2"></textarea>
-				</div>
-				<div class="form-group">
-					<label class="form-label">Mission</label>
-					<textarea class="form-control" name="general_details[mission]" rows="2"></textarea>
-				</div>
-				<div class="form-group">
-					<label class="form-label">Major Customers</label>
-					<textarea class="form-control" name="general_details[major_customers]" rows="2"></textarea>
-				</div>
-				<div class="form-group">
-					<label class="form-label">Major Products</label>
-					<textarea class="form-control" name="general_details[major_products]" rows="2"></textarea>
-				</div>
-				<div class="form-group">
-					<label class="form-label">Required Area of Improvements</label>
-					<textarea class="form-control" name="general_details[required_improvements]" rows="3"></textarea>
-				</div>
-				<div class="form-group">
-					<label class="form-label">Current projects undertaken</label>
-					<textarea class="form-control" name="general_details[current_projects]" rows="3"></textarea>
-				</div>
-				<div class="form-group">
-					<label class="form-label">Plan for Expansion</label>
-					<textarea class="form-control" name="general_details[expansion_plan]" rows="3"></textarea>
+			<div class="form-group">
+				<label class="form-label">Company Name</label>
+				<textarea class="form-control" name="company_name" rows="2" placeholder="Enter company name"></textarea>
 			</div>
-				<div class="form-group">
-					<label class="form-label">Usage of ERP</label>
-					<textarea class="form-control" name="general_details[erp_usage]" rows="2"></textarea>
+			<div class="form-group">
+				<label class="form-label">Annual Turnover</label>
+				<textarea class="form-control" name="annual_turnover" rows="2" placeholder="Enter annual turnover"></textarea>
 			</div>
-		</div>
+			<div class="form-group">
+				<label class="form-label">Number of Units</label>
+				<textarea class="form-control" name="number_of_units" rows="2" placeholder="Enter number of units"></textarea>
+			</div>
+			<div class="form-group">
+				<label class="form-label">Company Type</label>
+				<textarea class="form-control" name="company_type" rows="2" placeholder="Enter company type"></textarea>
+			</div>
+			<div class="form-group">
+				<label class="form-label">Plant Capacity</label>
+				<textarea class="form-control" name="plant_capacity" rows="2" placeholder="Enter plant capacity"></textarea>
+			</div>
+			<div class="form-group">
+				<label class="form-label">Total Manpower</label>
+				<textarea class="form-control" name="total_manpower" rows="2" placeholder="Enter total manpower"></textarea>
+			</div>
+			<div class="form-group">
+				<label class="form-label">Operating Hours</label>
+				<textarea class="form-control" name="operating_hours" rows="2" placeholder="Enter operating hours"></textarea>
+			</div>
+			<div class="form-group">
+				<label class="form-label">Number of Departments</label>
+				<textarea class="form-control" name="number_of_dept" rows="2" placeholder="Enter number of departments"></textarea>
+			</div>
+			<div class="form-group">
+				<label class="form-label">O.T Policy</label>
+				<textarea class="form-control" name="ot_policy" rows="2" placeholder="Enter O.T policy"></textarea>
+			</div>
+			<div class="form-group">
+				<label class="form-label">Incentive Policy</label>
+				<textarea class="form-control" name="incentive_policy" rows="2" placeholder="Enter incentive policy"></textarea>
+			</div>
+			<div class="form-group">
+				<label class="form-label">Vision</label>
+				<textarea class="form-control" name="vision" rows="2" placeholder="Enter company vision"></textarea>
+			</div>
+			<div class="form-group">
+				<label class="form-label">Mission</label>
+				<textarea class="form-control" name="mission" rows="2" placeholder="Enter company mission"></textarea>
+			</div>
+			<div class="form-group">
+				<label class="form-label">Major Customers</label>
+				<textarea class="form-control" name="major_customers" rows="2" placeholder="Enter major customers"></textarea>
+			</div>
+			<div class="form-group">
+				<label class="form-label">Major Products</label>
+				<textarea class="form-control" name="major_products" rows="2" placeholder="Enter major products"></textarea>
+			</div>
+			<div class="form-group">
+				<label class="form-label">Required Area of Improvements</label>
+				<textarea class="form-control" name="required_improvements" rows="2" placeholder="Enter required areas of improvement"></textarea>
+			</div>
+			<div class="form-group">
+				<label class="form-label">Current Projects Undertaken</label>
+				<textarea class="form-control" name="current_projects" rows="2" placeholder="Enter current projects undertaken"></textarea>
+			</div>
+			<div class="form-group">
+				<label class="form-label">Plan for Expansion</label>
+				<textarea class="form-control" name="expansion_plan" rows="2" placeholder="Enter expansion plans"></textarea>
+			</div>
+			<div class="form-group">
+				<label class="form-label">Usage of ERP</label>
+				<textarea class="form-control" name="erp_usage" rows="2" placeholder="Enter ERP usage details"></textarea>
+			</div>
+
+
 
 		<div class="floating-bar">
 				<div class="floating-bar-inner">

@@ -38,13 +38,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ensure_schema();
         // Ensure submission exists
         if (!isset($_SESSION['temp_submission_id'])) {
-            $stmt = $pdo->prepare("INSERT INTO submissions (organization_name, location, assessment_date, meeting_members, general_details) VALUES (?,?,?,?,?)");
+            $stmt = $pdo->prepare("INSERT INTO submissions (organization_name, location, assessment_date, name, designation) VALUES (?,?,?,?,?)");
             $stmt->execute([
                 $_SESSION['assessment_data']['organization_name'] ?? '',
                 $_SESSION['assessment_data']['location'] ?? '',
                 $_SESSION['assessment_data']['assessment_date'] ?? date('Y-m-d'),
-                json_encode($_SESSION['assessment_data']['meeting_members'] ?? []),
-                json_encode($_SESSION['assessment_data']['general_details'] ?? [])
+                $_SESSION['assessment_data']['name'] ?? '', $_SESSION['assessment_data']['designation'] ?? '',
+                
             ]);
             $_SESSION['temp_submission_id'] = $pdo->lastInsertId();
         }
@@ -58,14 +58,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmtDesc->execute([$submission_id, strtoupper($section), $fill_count, $desc]);
         }
         // Save each question for this fill
-        $stmtA = $pdo->prepare("INSERT INTO answers (submission_id, section_name, question_number, rating, remarks, image_path, description) VALUES (?,?,?,?,?,?,?)");
+        $stmtA = $pdo->prepare("INSERT INTO answers (submission_id, section_name, question_number, rating, remarks, image_path) VALUES (?,?,?,?,?,?)");
         for ($i=1;$i<=10;$i++) {
             $r = $_SESSION['assessment_data'][$section]["q{$i}_rating"] ?? null;
             $rm = $_SESSION['assessment_data'][$section]["q{$i}_remarks"] ?? '';
             $img = $_SESSION['assessment_data'][$section]["q{$i}_image"] ?? '';
             if ($r !== null || trim($rm) !== '' || $img !== '') {
                 $qn = ($suffix === '') ? "$i" : "{$i}{$suffix}";
-                $stmtA->execute([$submission_id, strtoupper($section), $qn, $r !== null ? (int)$r : null, $rm, $img, null]);
+                $stmtA->execute([$submission_id, strtoupper($section), $qn, $r !== null ? (int)$r : null, $rm, $img]);
             }
         }
         // Increment fill count
@@ -85,13 +85,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo = db();
         ensure_schema();
         if (!isset($_SESSION['temp_submission_id'])) {
-            $stmt = $pdo->prepare("INSERT INTO submissions (organization_name, location, assessment_date, meeting_members, general_details) VALUES (?,?,?,?,?)");
+            $stmt = $pdo->prepare("INSERT INTO submissions (organization_name, location, assessment_date, name, designation) VALUES (?,?,?,?,?)");
             $stmt->execute([
                 $_SESSION['assessment_data']['organization_name'] ?? '',
                 $_SESSION['assessment_data']['location'] ?? '',
                 $_SESSION['assessment_data']['assessment_date'] ?? date('Y-m-d'),
-                json_encode($_SESSION['assessment_data']['meeting_members'] ?? []),
-                json_encode($_SESSION['assessment_data']['general_details'] ?? [])
+                $_SESSION['assessment_data']['name'] ?? '', $_SESSION['assessment_data']['designation'] ?? '',
+                
             ]);
             $_SESSION['temp_submission_id'] = $pdo->lastInsertId();
         }
@@ -101,17 +101,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $desc = $_SESSION['assessment_data'][$section]["section_description"] ?? '';
         if (trim($desc) !== '') {
             $desc_qn = ($suffix === '') ? '0' : '0' . $suffix;
-            $stmtA = $pdo->prepare("INSERT INTO answers (submission_id, section_name, question_number, rating, remarks, image_path, description) VALUES (?,?,?,?,?,?,?)");
-            $stmtA->execute([$submission_id, strtoupper($section), $desc_qn, null, '', '', $desc]);
+            $stmtA = $pdo->prepare("INSERT INTO answers (submission_id, section_name, question_number, rating, remarks, image_path) VALUES (?,?,?,?,?,?)");
+            $stmtA->execute([$submission_id, strtoupper($section), $desc_qn, null, '', '']);
         }
-        $stmtA = $pdo->prepare("INSERT INTO answers (submission_id, section_name, question_number, rating, remarks, image_path, description) VALUES (?,?,?,?,?,?,?)");
+        $stmtA = $pdo->prepare("INSERT INTO answers (submission_id, section_name, question_number, rating, remarks, image_path) VALUES (?,?,?,?,?,?)");
         for ($i=1;$i<=10;$i++) {
             $r = $_SESSION['assessment_data'][$section]["q{$i}_rating"] ?? null;
             $rm = $_SESSION['assessment_data'][$section]["q{$i}_remarks"] ?? '';
             $img = $_SESSION['assessment_data'][$section]["q{$i}_image"] ?? '';
             if ($r !== null || trim($rm) !== '' || $img !== '') {
                 $qn = ($suffix === '') ? "$i" : "{$i}{$suffix}";
-                $stmtA->execute([$submission_id, strtoupper($section), $qn, $r !== null ? (int)$r : null, $rm, $img, null]);
+                $stmtA->execute([$submission_id, strtoupper($section), $qn, $r !== null ? (int)$r : null, $rm, $img]);
             }
         }
         // Increment fill count
@@ -132,13 +132,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ensure_schema();
         // Ensure submission exists
         if (!isset($_SESSION['temp_submission_id'])) {
-            $stmt = $pdo->prepare("INSERT INTO submissions (organization_name, location, assessment_date, meeting_members, general_details) VALUES (?,?,?,?,?)");
+            $stmt = $pdo->prepare("INSERT INTO submissions (organization_name, location, assessment_date, name, designation) VALUES (?,?,?,?,?)");
             $stmt->execute([
                 $_SESSION['assessment_data']['organization_name'] ?? '',
                 $_SESSION['assessment_data']['location'] ?? '',
                 $_SESSION['assessment_data']['assessment_date'] ?? date('Y-m-d'),
-                json_encode($_SESSION['assessment_data']['meeting_members'] ?? []),
-                json_encode($_SESSION['assessment_data']['general_details'] ?? [])
+                $_SESSION['assessment_data']['name'] ?? '', $_SESSION['assessment_data']['designation'] ?? '',
+                
             ]);
             $_SESSION['temp_submission_id'] = $pdo->lastInsertId();
         }
@@ -173,12 +173,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $_SESSION['assessment_data'][$section]['fill_count']++;
         }
-        // Finalize submission
-        $stmt = $pdo->prepare("UPDATE submissions SET finalized=1 WHERE id=?");
-        $stmt->execute([$submission_id]);
-        session_destroy();
-        header('Location: index.php?success=1');
-        exit;
+        // Redirect to submit.php for final submission processing
+		header('Location: submit.php');
+		exit;
     }
 }
 
