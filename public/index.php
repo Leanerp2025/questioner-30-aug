@@ -155,6 +155,15 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             <!-- Removed Start New Assessment button -->
         </div>
         
+        <!-- Display success message after saving changes in All Previous Assessments -->
+        <?php
+        if (isset($_GET['saved']) && $_GET['saved'] === '1') {
+            echo '<div style="padding: 1rem; margin-bottom: 1rem; border: 1px solid transparent; border-radius: 0.375rem; color: #0f5132; background-color: #d1e7dd; border-color: #badbcc; text-align: center; font-weight: bold;">';
+            echo '🎉 All changes have been saved successfully!';
+            echo '</div>';
+        }
+        ?>
+
 		<form action="index.php" method="post">
 			<style>
 				.form-control {

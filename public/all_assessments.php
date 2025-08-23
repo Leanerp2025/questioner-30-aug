@@ -1,4 +1,7 @@
 <?php
+// Start output buffering immediately to control all output
+ob_start();
+
 require_once __DIR__ . '/../lib/bootstrap.php';
 ensure_schema();
 
@@ -67,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['form_type']) && $_POS
 }
 
 // Debug output to see what's happening
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['debug']) && $_GET['debug'] === '1') {
     echo '<div style="background:#fff3cd; border:1px solid #ffeaa7; padding:1em; margin:1em; border-radius:5px; color: #856404;">';
     echo '<h4>🔍 Form Submission Debug</h4>';
     echo '<p><strong>Request Method:</strong> ' . $_SERVER['REQUEST_METHOD'] . '</p>';
@@ -77,28 +80,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     echo '</div>';
 }
 
-// Show PHP configuration warning if needed
-$totalVars = 0;
-if (isset($_POST['answers'])) $totalVars += count($_POST['answers']);
-if (isset($_POST['general_details'])) $totalVars += count($_POST['general_details']);
-if (isset($_POST['section_descriptions'])) $totalVars += count($_POST['section_descriptions']);
+// Show PHP configuration warning if needed - ONLY when not processing form
+if (!$isProcessingForm) {
+    $totalVars = 0;
+    if (isset($_POST['answers'])) $totalVars += count($_POST['answers']);
+    if (isset($_POST['general_details'])) $totalVars += count($_POST['general_details']);
+    if (isset($_POST['section_descriptions'])) $totalVars += count($_POST['section_descriptions']);
 
-if ($totalVars > 800) {
-    echo '<div style="background:#fff3cd; border:1px solid #ffeaa7; padding:1em; margin:1em; border-radius:5px; color: #856404;">';
-    echo '<h4>⚠️ Important: PHP Configuration Required</h4>';
-    echo '<p><strong>Current form fields:</strong> ' . $totalVars . '</p>';
-    echo '<p>To avoid "Input variables exceeded 1000" errors, you need to increase <code>max_input_vars</code> in your php.ini file:</p>';
-    echo '<ol>';
-    echo '<li>Find your php.ini file (usually in XAMPP/php/php.ini)</li>';
-    echo '<li>Change: <code>max_input_vars = 1000</code> to <code>max_input_vars = ' . ($totalVars + 200) . '</code></li>';
-    echo '<li>Restart your web server (Apache)</li>';
-    echo '</ol>';
-    echo '<p><strong>Recommended value:</strong> ' . ($totalVars + 200) . '</p>';
-    echo '</div>';
+    if ($totalVars > 800) {
+        echo '<div style="background:#fff3cd; border:1px solid #ffeaa7; padding:1em; margin:1em; border-radius:5px; color: #856404;">';
+        echo '<h4>⚠️ Important: PHP Configuration Required</h4>';
+        echo '<p><strong>Current form fields:</strong> ' . $totalVars . '</p>';
+        echo '<p>To avoid "Input variables exceeded 1000" errors, you need to increase <code>max_input_vars</code> in your php.ini file:</p>';
+        echo '<ol>';
+        echo '<li>Find your php.ini file (usually in XAMPP/php/php.ini)</li>';
+        echo '<li>Change: <code>max_input_vars = 1000</code> to <code>max_input_vars = ' . ($totalVars + 200) . '</code></li>';
+        echo '<li>Restart your web server (Apache)</li>';
+        echo '</ol>';
+        echo '<p><strong>Recommended value:</strong> ' . ($totalVars + 200) . '</p>';
+        echo '</div>';
+    }
 }
 
-// Check if we're hitting PHP input variables limit - ONLY if processing our form
-if ($isProcessingForm) {
+// Conditional debug for form processing only in debug mode
+if ($isProcessingForm && isset($_GET['debug']) && $_GET['debug'] === '1') {
     echo '<div style="background:#f0f8ff; border:1px solid #0066cc; padding:1em; margin:1em; border-radius:5px;">';
     echo '<h4>🔍 Debug: POST Data Received</h4>';
     echo '<p><strong>Form Type:</strong> ' . htmlspecialchars($_POST['form_type']) . '</p>';
@@ -128,9 +133,9 @@ if ($isProcessingForm) {
     echo '</div>';
 }
 
-// Debug information (can be removed in production)
+// Debug information (can be removed in production) - ONLY when not processing form
 $debug_mode = isset($_GET['debug']) && $_GET['debug'] == '1';
-if ($debug_mode) {
+if ($debug_mode && !$isProcessingForm) {
     try {
         $pdo = db();
         echo '<div style="background:#f0f8ff; border:1px solid #0066cc; padding:1em; margin:1em; border-radius:5px;">';
@@ -222,6 +227,8 @@ try {
     
     // Add POST handling to update answers
     if ($isProcessingForm && isset($_POST['answers'])) {
+        // Debug: Log that we're processing answers
+        error_log("Processing answers update - " . count($_POST['answers']) . " answers");
         try {
             $pdo = db();
             ensure_schema();
@@ -482,9 +489,25 @@ try {
         // Set success message in session for index.php to display
         $_SESSION['success_message'] = '🎉 All changes have been saved successfully!';
         
-        // Redirect to index.php after successful save
-        header('Location: index.php?saved=1');
-        exit;
+        // Debug: Log the redirect attempt
+        error_log("Attempting redirect to index.php?saved=1");
+        
+        // Clear ALL output buffers to ensure clean redirect
+        while (ob_get_level()) {
+            ob_end_clean();
+        }
+        
+        // Ensure no output has been sent
+        if (!headers_sent()) {
+            // Redirect to index.php after successful save
+            header('Location: index.php?saved=1');
+            exit;
+        } else {
+            // Fallback if headers already sent
+            error_log("Headers already sent, using JavaScript redirect");
+            echo '<script>window.location.href = "index.php?saved=1";</script>';
+            exit;
+        }
     }
     
     echo '<div style="max-height:80vh;overflow:auto;">';
