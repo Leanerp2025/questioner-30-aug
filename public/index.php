@@ -13,7 +13,6 @@ if (isset($_GET['new'])) {
     session_start();
 }
 
-
 if (!isset($_SESSION['assessment_data'])) {
     $_SESSION['assessment_data'] = [];
 }
@@ -66,7 +65,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $_SESSION['assessment_data']['general_details'] = $general_details;
 
         // Create a submission in the database if not already present
-        require_once '../lib/bootstrap.php';
         ensure_schema();
         $pdo = db();
         if (!isset($_SESSION['temp_submission_id'])) {
@@ -130,6 +128,18 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             align-items: center;
             gap: 1rem;
         }
+        
+        .btn-secondary {
+            background-color: #6c757d;
+            border-color: #6c757d;
+            color: white;
+        }
+        
+        .btn-info {
+            background-color: #17a2b8;
+            border-color: #17a2b8;
+            color: white;
+        }
 	</style>
 </head>
 <body>
@@ -152,7 +162,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 	<main class="card">
         <div style="display: flex; justify-content: space-between; align-items: center;">
             <h1 class="main-title">Assessment Details</h1>
-            <!-- Removed Start New Assessment button -->
         </div>
         
         <!-- Display success message after saving changes in All Previous Assessments -->
@@ -195,7 +204,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 					<label class="form-label" for="location">Location</label>
 					<input id="location" class="form-control" name="location">
 				</div>
-</div>
+			</div>
 
 			<hr style="margin: 2rem 0; border: 0; border-top: 1px solid var(--border-color);">
 
@@ -285,8 +294,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 				<textarea class="form-control" name="erp_usage" rows="2" placeholder="Enter ERP usage details"></textarea>
 			</div>
 
-
-
 		<div class="floating-bar">
 				<div class="floating-bar-inner">
 					<div class="fb-left"></div>
@@ -296,6 +303,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 				</div>
 		</div>
 	</form>
+
 <!-- All Previous Assessments Button and Modal -->
 <div style="margin:2rem 0; text-align:center;">
     <button class="btn btn-primary" onclick="showAllAssessments()">All Previous Assessments</button>
@@ -306,6 +314,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         <div id="all-assessments-content">Loading...</div>
     </div>
 </div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
 <script>
 function showAllAssessments() {
     document.getElementById('all-assessments-modal').style.display = 'flex';
@@ -315,29 +325,83 @@ function showAllAssessments() {
             document.getElementById('all-assessments-content').innerHTML = html;
         });
 }
-</script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script>
+
+// Global showGraph function that will be available for all_assessments.php
 window.showGraph = function(id) {
-    document.getElementById('graph-modal').style.display = 'flex';
-    fetch('submission_graph.php?id=' + id)
-        .then(r => r.json())
+    console.log("showGraph called with ID:", id);
+    
+    // Show modal and reset state
+    const modal = document.getElementById("graph-modal");
+    const loading = document.getElementById("graph-loading");
+    const canvas = document.getElementById("graph-canvas");
+    const error = document.getElementById("graph-error");
+    
+    if (!modal || !loading || !canvas || !error) {
+        console.error("Required graph elements not found:", { modal, loading, canvas, error });
+        alert("Graph modal elements not found. Please refresh the page.");
+        return;
+    }
+    
+    modal.style.display = "flex";
+    loading.style.display = "block";
+    canvas.style.display = "none";
+    error.style.display = "none";
+    
+    console.log("Chart.js version:", Chart.version);
+    
+    // Fetch graph data
+    console.log("Fetching from: submission_graph.php?id=" + id);
+    
+    fetch("submission_graph.php?id=" + id)
+        .then(response => {
+            console.log("Response status:", response.status);
+            if (!response.ok) {
+                throw new Error("Network response was not ok: " + response.status);
+            }
+            return response.json();
+        })
         .then(data => {
-            const ctx = document.getElementById('graph-canvas').getContext('2d');
-            if(window.graphChart) window.graphChart.destroy();
+            console.log("Graph data received:", data);
+            
+            if (!data || !data.data || !data.data.labels || !data.data.datasets) {
+                throw new Error("Invalid graph data structure received");
+            }
+            
+            loading.style.display = "none";
+            canvas.style.display = "block";
+            
+            if (window.graphChart) {
+                console.log("Destroying existing chart");
+                window.graphChart.destroy();
+            }
+            
+            const ctx = canvas.getContext("2d");
+            console.log("Creating new chart with data:", data);
             window.graphChart = new Chart(ctx, data);
+            
+            console.log("Chart created successfully");
+        })
+        .catch(error => {
+            console.error("Error loading graph:", error);
+            loading.style.display = "none";
+            error.style.display = "block";
+            error.innerHTML = "Error loading graph data: " + error.message;
         });
 }
 </script>
+
 <!-- Graph Modal (always present) -->
 <div id="graph-modal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,0.5);align-items:center;justify-content:center;z-index:9999;">
     <div style="background:#fff;padding:2rem;border-radius:8px;max-width:90vw;max-height:90vh;overflow:auto;position:relative;">
-        <button onclick="document.getElementById('graph-modal').style.display='none'" style="position:absolute;top:1rem;right:1rem;font-size:1.5rem;">&times;</button>
-        <canvas id="graph-canvas" width="800" height="400"></canvas>
+        <button onclick="document.getElementById('graph-modal').style.display='none'" style="position:absolute;top:1rem;right:1rem;font-size:1.5rem;background:none;border:none;cursor:pointer;">&times;</button>
+        <h3 style="margin-top:0;color:#333;">Assessment Graph</h3>
+        <div id="graph-loading" style="text-align:center;padding:2rem;color:#666;">
+            <div>Loading graph data...</div>
+        </div>
+        <canvas id="graph-canvas" width="800" height="400" style="display:none;"></canvas>
+        <div id="graph-error" style="display:none;text-align:center;padding:2rem;color:#c62828;background:#ffebee;border-radius:8px;margin-top:1rem;"></div>
     </div>
 </div>
 
 </body>
 </html>
-
-
