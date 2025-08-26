@@ -61,7 +61,9 @@ try {
     foreach ($labels as $section) {
         $ratings = $section_ratings[$section];
         $avg = count($ratings) ? array_sum($ratings)/count($ratings) : 0;
-        $data[] = round($avg,2);
+        // Convert 1-5 scale to percentage (out of 100)
+        $percentage = round(($avg / 5) * 100, 2);
+        $data[] = $percentage;
     }
     
     $result = [
@@ -69,7 +71,7 @@ try {
         "data" => [
             "labels" => $labels,
             "datasets" => [[
-                "label" => "Average Rating",
+                "label" => "Average Rating (%)",
                 "data" => $data,
                 "backgroundColor" => "#0d6efd"
             ]]
@@ -77,11 +79,11 @@ try {
         "options" => [
             "responsive" => true,
             "plugins" => [
-                "title" => ["display" => true, "text" => "Average Ratings by Section"],
+                "title" => ["display" => true, "text" => "Average Ratings by Section (%)"],
                 "legend" => ["display" => false]
             ],
             "scales" => [
-                "y" => ["beginAtZero" => true, "max" => 5]
+                "y" => ["beginAtZero" => true, "max" => 100]
             ]
         ]
     ];

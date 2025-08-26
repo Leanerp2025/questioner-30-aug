@@ -17,9 +17,56 @@ if (!isset($_SESSION['assessment_data'])) {
     $_SESSION['assessment_data'] = [];
 }
 
+// Handle messages from all_assessments form submission
+$message = '';
+$messageType = '';
+$messageStyle = '';
+
+if (isset($_GET['message']) && isset($_GET['message_type'])) {
+    $message = urldecode($_GET['message']);
+    $messageType = urldecode($_GET['message_type']);
+    
+    // Set message style based on type
+    switch ($messageType) {
+        case 'success':
+            $messageStyle = 'background: #d4edda; color: #155724; border: 1px solid #c3e6cb;';
+            break;
+        case 'error':
+            $messageStyle = 'background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb;';
+            break;
+        case 'warning':
+            $messageStyle = 'background: #fff3cd; color: #856404; border: 1px solid #ffeaa7;';
+            break;
+        case 'info':
+            $messageStyle = 'background: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb;';
+            break;
+        default:
+            $messageStyle = 'background: #e2e3e5; color: #383d41; border: 1px solid #d6d8db;';
+    }
+    
+    // Clear the message from URL to prevent it from reappearing on refresh
+    echo '<script>
+        // Remove message parameters from URL without refreshing the page
+        if (window.history.replaceState) {
+            const url = new URL(window.location);
+            url.searchParams.delete("message");
+            url.searchParams.delete("message_type");
+            window.history.replaceState({}, document.title, url);
+        }
+    </script>';
+}
+
 $errors = [];
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
-    // --- Validation ---
+    // Check if this is an edit form submission from all_assessments
+    if (isset($_POST['form_type']) && $_POST['form_type'] === 'all_assessments_edit') {
+        // This is an edit form submission, handle it in all_assessments.php
+        // Redirect back to all_assessments.php to process the form
+        header("Location: all_assessments.php");
+        exit;
+    }
+    
+    // --- Validation for new assessment creation ---
     if (empty($_POST['organization_name'])) {
         $errors[] = "Organization Name is required.";
     }
@@ -180,6 +227,23 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 				}
 			</style>
 
+			<?php if (!empty($message)): ?>
+			<div id="message-display" style="padding: 1rem; margin-bottom: 1rem; border: 1px solid transparent; border-radius: 0.375rem; <?php echo $messageStyle; ?> box-shadow: 0 4px 20px rgba(0,0,0,0.3); position: relative;">
+				<button onclick="this.parentElement.style.display='none'" style="position: absolute; top: 0.5rem; right: 0.5rem; background: none; border: none; font-size: 1.2rem; cursor: pointer; color: inherit;">&times;</button>
+				<?php 
+				$icon = '';
+				switch ($messageType) {
+					case 'success': $icon = '✅ '; break;
+					case 'error': $icon = '❌ '; break;
+					case 'warning': $icon = '⚠️ '; break;
+					case 'info': $icon = 'ℹ️ '; break;
+					default: $icon = '💬 ';
+				}
+				echo $icon . htmlspecialchars($message); 
+				?>
+			</div>
+			<?php endif; ?>
+
 			<?php if (!empty($errors)): ?>
 			<div style="padding: 1rem; margin-bottom: 1rem; border: 1px solid transparent; border-radius: 0.375rem; color: #842029; background-color: #f8d7da; border-color: #f5c2c7;">
 				<strong>Please correct the following errors:</strong>
@@ -317,6 +381,14 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
 <script>
+// Auto-hide success/error messages after 5 seconds
+setTimeout(function() {
+    const messageDisplay = document.getElementById("message-display");
+    if (messageDisplay) {
+        messageDisplay.style.display = "none";
+    }
+}, 5000);
+
 function showAllAssessments() {
     document.getElementById('all-assessments-modal').style.display = 'flex';
     fetch('all_assessments.php')

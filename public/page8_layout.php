@@ -23,12 +23,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset($_FILES[$field]) && is_uploaded_file($_FILES[$field]['tmp_name'])) {
             $ext = pathinfo($_FILES[$field]['name'], PATHINFO_EXTENSION);
             $ext = preg_replace('/[^a-zA-Z0-9]/','',$ext);
-            $dir = __DIR__ . '/../uploads/' . $section . '/q' . $i . '/';
+            
+            // Create organized folder structure: submission_id_membername/section/q_number
+            $submission_id = $_SESSION['temp_submission_id'] ?? 'temp';
+            $member_name = $_SESSION['assessment_data']['name'] ?? 'unknown';
+            $member_name = preg_replace('/[^a-zA-Z0-9]/','_',$member_name); // Sanitize member name for folder
+            
+            $dir = __DIR__ . '/../uploads/' . $submission_id . '_' . $member_name . '/' . $section . '/q' . $i . '/';
             if (!is_dir($dir)) { mkdir($dir, 0777, true); }
             $filename = date('Ymd_His') . '_' . uniqid() . ($ext?'.'.$ext:'');
             $dest = $dir . $filename;
             if (move_uploaded_file($_FILES[$field]['tmp_name'], $dest)) {
-                $_SESSION['assessment_data'][$section]["q{$i}_image"] = 'uploads/' . $section . '/q' . $i . '/' . $filename;
+                $_SESSION['assessment_data'][$section]["q{$i}_image"] = 'uploads/' . $submission_id . '_' . $member_name . '/' . $section . '/q' . $i . '/' . $filename;
             }
         }
     }
@@ -434,6 +440,12 @@ $ratings = [
     .question-block textarea.form-control,
     .question-block input[type="file"].form-control {
         width: 70%;
+    }
+    
+    /* Description textarea should fit background padding better */
+    .question-block:first-child textarea.form-control {
+        width: calc(100% - 3rem); /* Account for left and right padding */
+        max-width: 100%;
     }
     </style>
 </head>
