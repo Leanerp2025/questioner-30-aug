@@ -9,7 +9,8 @@ function db(): PDO {
 		$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 	} catch (PDOException $e) {
 		// Try auto-create DB if missing
-		if (strpos($e->getMessage(), 'Unknown database') !== false || strpos($e->getMessage(), '1049') !== false) {
+		$errorMessage = $e->getMessage() ?? '';
+		if (is_string($errorMessage) && (strpos($errorMessage, 'Unknown database') !== false || strpos($errorMessage, '1049') !== false)) {
 			$pdoRoot = new PDO("mysql:host={$config['host']};charset=utf8mb4", $config['username'], $config['password']);
 			$pdoRoot->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 			$pdoRoot->exec("CREATE DATABASE IF NOT EXISTS `{$config['dbname']}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
@@ -24,20 +25,158 @@ function db(): PDO {
 
 function ensure_schema(): void {
 	$pdo = db();
-	$pdo->exec(
-		"CREATE TABLE IF NOT EXISTS submissions (
-			id INT AUTO_INCREMENT PRIMARY KEY,
-			organization_name VARCHAR(255) NOT NULL,
-			location VARCHAR(255) NULL,
-			assessment_date DATE NOT NULL,
-			name VARCHAR(255) NULL,
-			designation VARCHAR(255) NULL,
-			submitted_at TIMESTAMP NULL,
-			finalized TINYINT(1) DEFAULT 0
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
-	);
+	
+	// Create all tables first
+	try {
+		// First, check if the submissions table already exists
+		$tableExists = false;
+		try {
+			$pdo->query("SELECT 1 FROM submissions LIMIT 1");
+			$tableExists = true;
+		} catch (PDOException $e) {
+			$tableExists = false;
+		}
+		
+		if (!$tableExists) {
+			// Create the submissions table
+			$result = $pdo->exec(
+				"CREATE TABLE submissions (
+					id INT AUTO_INCREMENT PRIMARY KEY,
+					organization_name VARCHAR(255) NOT NULL,
+					location VARCHAR(255) NULL,
+					assessment_date DATE NOT NULL,
+					name VARCHAR(255) NULL,
+					designation VARCHAR(255) NULL,
+					submitted_at TIMESTAMP NULL,
+					finalized TINYINT(1) DEFAULT 0
+				) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
+			);
+			
+			if ($result === false) {
+				throw new Exception("CREATE TABLE submissions failed");
+			}
+			
+			// Verify the table was created
+			$pdo->query("SELECT 1 FROM submissions LIMIT 1");
+		} else {
+			// Table exists, just verify we can access it
+			$pdo->query("SELECT 1 FROM submissions LIMIT 1");
+		}
+		
+	} catch (PDOException $e) {
+		error_log("Failed to create or access submissions table: " . $e->getMessage());
+		throw new Exception("Failed to create or access submissions table: " . $e->getMessage());
+	} catch (Exception $e) {
+		error_log("Failed to create or access submissions table: " . $e->getMessage());
+		throw $e;
+	}
+
+	try {
+		// Check if answers table exists
+		$tableExists = false;
+		try {
+			$pdo->query("SELECT 1 FROM answers LIMIT 1");
+			$tableExists = true;
+		} catch (PDOException $e) {
+			$tableExists = false;
+		}
+		
+		if (!$tableExists) {
+			$pdo->exec(
+				"CREATE TABLE answers (
+					id INT AUTO_INCREMENT PRIMARY KEY,
+					submission_id INT NOT NULL,
+					section_name VARCHAR(32) NOT NULL,
+					question_number VARCHAR(16) NOT NULL,
+					rating TINYINT NULL,
+					remarks TEXT NULL,
+					image_path TEXT NULL,
+					created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+					INDEX idx_submission (submission_id)
+				) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
+			);
+		}
+	} catch (PDOException $e) {
+		error_log("Failed to create answers table: " . $e->getMessage());
+	}
+
+	try {
+		// Check if section_descriptions table exists
+		$tableExists = false;
+		try {
+			$pdo->query("SELECT 1 FROM section_descriptions LIMIT 1");
+			$tableExists = true;
+		} catch (PDOException $e) {
+			$tableExists = false;
+		}
+		
+		if (!$tableExists) {
+			$pdo->exec(
+				"CREATE TABLE section_descriptions (
+					id INT AUTO_INCREMENT PRIMARY KEY,
+					submission_id INT NOT NULL,
+					section_name VARCHAR(32) NOT NULL,
+					fill_number INT NOT NULL,
+					description TEXT NULL,
+					created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+				) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
+			);
+		}
+	} catch (PDOException $e) {
+		error_log("Failed to create section_descriptions table: " . $e->getMessage());
+	}
+
+	try {
+		// Check if general_details table exists
+		$tableExists = false;
+		try {
+			$pdo->query("SELECT 1 FROM general_details LIMIT 1");
+			$tableExists = true;
+		} catch (PDOException $e) {
+			$tableExists = false;
+		}
+		
+		if (!$tableExists) {
+			$pdo->exec(
+				"CREATE TABLE general_details (
+					id INT AUTO_INCREMENT PRIMARY KEY,
+					submission_id INT NOT NULL,
+					company_name TEXT NULL,
+					annual_turnover TEXT NULL,
+					number_of_units TEXT NULL,
+					company_type TEXT NULL,
+					plant_capacity TEXT NULL,
+					total_manpower TEXT NULL,
+					operating_hours TEXT NULL,
+					number_of_dept TEXT NULL,
+					ot_policy TEXT NULL,
+					incentive_policy TEXT NULL,
+					vision TEXT NULL,
+					mission TEXT NULL,
+					major_customers TEXT NULL,
+					major_products TEXT NULL,
+					required_improvements TEXT NULL,
+					current_projects TEXT NULL,
+					expansion_plan TEXT NULL,
+					erp_usage TEXT NULL,
+					created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+				) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
+			);
+		}
+	} catch (PDOException $e) {
+		error_log("Failed to create general_details table: " . $e->getMessage());
+	}
+
+	// Verify that the submissions table definitely exists before proceeding
+	try {
+		$pdo->query("SELECT 1 FROM submissions LIMIT 1");
+	} catch (PDOException $e) {
+		error_log("Submissions table does not exist after creation attempts: " . $e->getMessage());
+		throw new Exception("Submissions table could not be created or verified");
+	}
 
 	// --- Schema migration ---
+	// Now that all tables exist, we can safely run migrations
 
 	// Add finalized column if it doesn't exist.
 	try {
@@ -65,7 +204,8 @@ function ensure_schema(): void {
 		$res = $pdo->query("SHOW COLUMNS FROM `submissions` LIKE 'submitted_at'");
 		if ($res->rowCount() > 0) {
 			$columnInfo = $res->fetch(PDO::FETCH_ASSOC);
-			if (strpos($columnInfo['Default'], 'CURRENT_TIMESTAMP') !== false) {
+			$defaultValue = $columnInfo['Default'] ?? '';
+			if (is_string($defaultValue) && strpos($defaultValue, 'CURRENT_TIMESTAMP') !== false) {
 				$pdo->exec("ALTER TABLE submissions MODIFY submitted_at TIMESTAMP NULL");
 			}
 		}
@@ -137,21 +277,6 @@ function ensure_schema(): void {
 		// Ignore if table doesn't exist yet, it will be created correctly.
 	}
 
-	$pdo->exec(
-		"CREATE TABLE IF NOT EXISTS answers (
-			id INT AUTO_INCREMENT PRIMARY KEY,
-			submission_id INT NOT NULL,
-			section_name VARCHAR(32) NOT NULL,
-			question_number VARCHAR(16) NOT NULL,
-			rating TINYINT NULL,
-			remarks TEXT NULL,
-			image_path TEXT NULL,
-			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-			INDEX idx_submission (submission_id),
-			FOREIGN KEY (submission_id) REFERENCES submissions(id) ON DELETE CASCADE
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
-	);
-
 	// Ensure 'id' column exists in answers table
 	try {
 		$col = $pdo->query("SHOW COLUMNS FROM `answers` LIKE 'id'")->fetch();
@@ -160,7 +285,8 @@ function ensure_schema(): void {
 				$pdo->exec("ALTER TABLE answers ADD COLUMN id INT AUTO_INCREMENT PRIMARY KEY FIRST");
 			} catch (PDOException $inner) {
 				// If primary key already exists, drop it and add 'id'
-				if (strpos($inner->getMessage(), 'Multiple primary key defined') !== false) {
+				$errorMessage = $inner->getMessage() ?? '';
+				if (is_string($errorMessage) && strpos($errorMessage, 'Multiple primary key defined') !== false) {
 					try {
 						$pdo->exec("ALTER TABLE answers DROP PRIMARY KEY");
 						$pdo->exec("ALTER TABLE answers ADD COLUMN id INT AUTO_INCREMENT PRIMARY KEY FIRST");
@@ -168,52 +294,13 @@ function ensure_schema(): void {
 						error_log("Could not add id column after dropping primary key: " . $inner2->getMessage());
 					}
 				} else {
-					error_log("Could not add id column to answers table: " . $inner->getMessage());
+					error_log("Could not add id column to answers table: " . $errorMessage);
 				}
 			}
 		}
 	} catch (PDOException $e) {
 		error_log("Error checking id column in answers table: " . $e->getMessage());
 	}
-
-	$pdo->exec(
-		"CREATE TABLE IF NOT EXISTS section_descriptions (
-			id INT AUTO_INCREMENT PRIMARY KEY,
-			submission_id INT NOT NULL,
-			section_name VARCHAR(32) NOT NULL,
-			fill_number INT NOT NULL,
-			description TEXT NULL,
-			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY (submission_id) REFERENCES submissions(id) ON DELETE CASCADE
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
-	);
-
-	$pdo->exec(
-		"CREATE TABLE IF NOT EXISTS general_details (
-			id INT AUTO_INCREMENT PRIMARY KEY,
-			submission_id INT NOT NULL,
-			company_name TEXT NULL,
-			annual_turnover TEXT NULL,
-			number_of_units TEXT NULL,
-			company_type TEXT NULL,
-			plant_capacity TEXT NULL,
-			total_manpower TEXT NULL,
-			operating_hours TEXT NULL,
-			number_of_dept TEXT NULL,
-			ot_policy TEXT NULL,
-			incentive_policy TEXT NULL,
-			vision TEXT NULL,
-			mission TEXT NULL,
-			major_customers TEXT NULL,
-			major_products TEXT NULL,
-			required_improvements TEXT NULL,
-			current_projects TEXT NULL,
-			expansion_plan TEXT NULL,
-			erp_usage TEXT NULL,
-			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY (submission_id) REFERENCES submissions(id) ON DELETE CASCADE
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
-	);
 }
 
 // Automatically ensure schema on every load

@@ -125,31 +125,41 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             ]);
             $_SESSION['temp_submission_id'] = $pdo->lastInsertId();
 
-            // Insert general details into separate table
+            // Insert general details into separate table - only insert fields with actual content
             if (!empty($_SESSION['assessment_data']['general_details'])) {
                 $gd = $_SESSION['assessment_data']['general_details'];
-                $stmtGD = $pdo->prepare("INSERT INTO general_details (submission_id, company_name, annual_turnover, number_of_units, company_type, plant_capacity, total_manpower, operating_hours, number_of_dept, ot_policy, incentive_policy, vision, mission, major_customers, major_products, required_improvements, current_projects, expansion_plan, erp_usage) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
-                $stmtGD->execute([
-                    $_SESSION['temp_submission_id'],
-                    $gd['company_name'],
-                    $gd['annual_turnover'],
-                    $gd['number_of_units'],
-                    $gd['company_type'],
-                    $gd['plant_capacity'],
-                    $gd['total_manpower'],
-                    $gd['operating_hours'],
-                    $gd['number_of_dept'],
-                    $gd['ot_policy'],
-                    $gd['incentive_policy'],
-                    $gd['vision'],
-                    $gd['mission'],
-                    $gd['major_customers'],
-                    $gd['major_products'],
-                    $gd['required_improvements'],
-                    $gd['current_projects'],
-                    $gd['expansion_plan'],
-                    $gd['erp_usage']
-                ]);
+                
+                // Check if any field has actual content (not just empty strings or null)
+                $hasContent = false;
+                $fields = ['company_name', 'annual_turnover', 'number_of_units', 'company_type', 'plant_capacity', 'total_manpower', 'operating_hours', 'number_of_dept', 'ot_policy', 'incentive_policy', 'vision', 'mission', 'major_customers', 'major_products', 'required_improvements', 'current_projects', 'expansion_plan', 'erp_usage'];
+                
+                foreach ($fields as $field) {
+                    if (isset($gd[$field]) && trim($gd[$field]) !== '') {
+                        $hasContent = true;
+                        break;
+                    }
+                }
+                
+                // Only proceed if there's actual content
+                if ($hasContent) {
+                    // Build dynamic INSERT query with only fields that have content
+                    $insertFields = ['submission_id'];
+                    $insertValues = [$_SESSION['temp_submission_id']];
+                    $placeholders = ['?'];
+                    
+                    foreach ($fields as $field) {
+                        if (isset($gd[$field]) && trim($gd[$field]) !== '') {
+                            $insertFields[] = $field;
+                            $insertValues[] = trim($gd[$field]);
+                            $placeholders[] = '?';
+                        }
+                    }
+                    
+                    if (count($insertFields) > 1) { // More than just submission_id
+                        $stmtGD = $pdo->prepare("INSERT INTO general_details (" . implode(', ', $insertFields) . ") VALUES (" . implode(', ', $placeholders) . ")");
+                        $stmtGD->execute($insertValues);
+                    }
+                }
             }
         }
         header("Location: page2_dwm.php");
@@ -404,20 +414,28 @@ window.showGraph = function(id) {
     
     // Show modal and reset state
     const modal = document.getElementById("graph-modal");
-    const loading = document.getElementById("graph-loading");
-    const canvas = document.getElementById("graph-canvas");
-    const error = document.getElementById("graph-error");
+    const sectionLoading = document.getElementById("graph-loading");
+    const sectionCanvas = document.getElementById("graph-canvas");
+    const sectionError = document.getElementById("graph-error");
+    const questionLoading = document.getElementById("question-ratings-loading");
+    const questionCanvas = document.getElementById("question-ratings-canvas");
+    const questionError = document.getElementById("question-ratings-error");
     
-    if (!modal || !loading || !canvas || !error) {
-        console.error("Required graph elements not found:", { modal, loading, canvas, error });
+    if (!modal || !sectionLoading || !sectionCanvas || !sectionError || !questionLoading || !questionCanvas || !questionError) {
+        console.error("Required graph elements not found:", { modal, sectionLoading, sectionCanvas, sectionError, questionLoading, questionCanvas, questionError });
         alert("Graph modal elements not found. Please refresh the page.");
         return;
     }
     
     modal.style.display = "flex";
-    loading.style.display = "block";
-    canvas.style.display = "none";
-    error.style.display = "none";
+    
+    // Reset all states
+    sectionLoading.style.display = "block";
+    sectionCanvas.style.display = "none";
+    sectionError.style.display = "none";
+    questionLoading.style.display = "block";
+    questionCanvas.style.display = "none";
+    questionError.style.display = "none";
     
     console.log("Chart.js version:", Chart.version);
     
@@ -435,45 +453,152 @@ window.showGraph = function(id) {
         .then(data => {
             console.log("Graph data received:", data);
             
-            if (!data || !data.data || !data.data.labels || !data.data.datasets) {
-                throw new Error("Invalid graph data structure received");
+            // Create section ratings chart
+            if (data && data.data && data.data.labels && data.data.datasets) {
+                createSectionChart(data);
+            } else {
+                throw new Error("Invalid section ratings data structure received");
             }
             
-            loading.style.display = "none";
-            canvas.style.display = "block";
-            
-            if (window.graphChart) {
-                console.log("Destroying existing chart");
-                window.graphChart.destroy();
+            // Create question ratings chart
+            if (data && data.question_ratings && data.question_ratings.labels && data.question_ratings.values) {
+                createQuestionChart(data.question_ratings);
+            } else {
+                questionError.style.display = "block";
+                questionError.innerHTML = "No question ratings data available for this assessment.";
             }
-            
-            const ctx = canvas.getContext("2d");
-            console.log("Creating new chart with data:", data);
-            window.graphChart = new Chart(ctx, data);
-            
-            console.log("Chart created successfully");
         })
         .catch(error => {
             console.error("Error loading graph:", error);
-            loading.style.display = "none";
-            error.style.display = "block";
-            error.innerHTML = "Error loading graph data: " + error.message;
+            sectionError.style.display = "block";
+            sectionError.innerHTML = "Error loading section ratings: " + error.message;
+            questionError.style.display = "block";
+            questionError.innerHTML = "Error loading question ratings: " + error.message;
         });
 }
+
+// Function to create section ratings chart
+function createSectionChart(data) {
+    const loading = document.getElementById("graph-loading");
+    const canvas = document.getElementById("graph-canvas");
+    const error = document.getElementById("graph-error");
+    
+    loading.style.display = "none";
+    canvas.style.display = "block";
+    
+    if (window.graphChart) {
+        console.log("Destroying existing section chart");
+        window.graphChart.destroy();
+    }
+    
+    const ctx = canvas.getContext("2d");
+    console.log("Creating new section chart with data:", data);
+    
+    // Update chart options to respect container height
+    if (data.options) {
+        data.options.maintainAspectRatio = false;
+        data.options.responsive = true;
+    }
+    
+    window.graphChart = new Chart(ctx, data);
+    
+    console.log("Section chart created successfully");
+}
+
+// Function to create question ratings chart
+function createQuestionChart(data) {
+    const loading = document.getElementById("question-ratings-loading");
+    const canvas = document.getElementById("question-ratings-canvas");
+    const error = document.getElementById("question-ratings-error");
+    
+    loading.style.display = "none";
+    canvas.style.display = "block";
+    
+    if (window.questionChart) {
+        console.log("Destroying existing question chart");
+        window.questionChart.destroy();
+    }
+    
+    const ctx = canvas.getContext("2d");
+    window.questionChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+            labels: data.labels,
+            datasets: [{
+                label: "Rating (Out of 100)",
+                data: data.values,
+                backgroundColor: "rgba(75, 192, 192, 0.8)",
+                borderColor: "rgba(75, 192, 192, 1)",
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    max: 100,
+                    title: {
+                        display: true,
+                        text: "Rating (Out of 100)"
+                    }
+                },
+                x: {
+                    title: {
+                        display: true,
+                        text: "Question Number"
+                    }
+                }
+            },
+            plugins: {
+                title: {
+                    display: true,
+                    text: "Individual Question Ratings for This Assessment"
+                }
+            }
+        }
+    });
+    
+    console.log("Question chart created successfully");
+}
+
+
 </script>
 
 <!-- Graph Modal (always present) -->
 <div id="graph-modal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,0.5);align-items:center;justify-content:center;z-index:9999;">
-    <div style="background:#fff;padding:2rem;border-radius:8px;max-width:90vw;max-height:90vh;overflow:auto;position:relative;">
+    <div style="background:#fff;padding:2rem;border-radius:8px;max-width:95vw;max-height:95vh;overflow-y:auto;overflow-x:hidden;position:relative;">
         <button onclick="document.getElementById('graph-modal').style.display='none'" style="position:absolute;top:1rem;right:1rem;font-size:1.5rem;background:none;border:none;cursor:pointer;">&times;</button>
-        <h3 style="margin-top:0;color:#333;">Assessment Graph</h3>
-        <div id="graph-loading" style="text-align:center;padding:2rem;color:#666;">
-            <div>Loading graph data...</div>
+        <h3 style="margin-top:0;color:#333;">Assessment Analysis</h3>
+        
+        <!-- Section Ratings Chart -->
+        <div style="margin-bottom: 2rem;">
+            <h4 style="color:#555;margin-bottom:1rem;">Section Ratings (Out of 100)</h4>
+            <div id="graph-loading" style="text-align:center;padding:1rem;color:#666;">
+                <div>Loading section ratings...</div>
+            </div>
+            <div style="position:relative;height:300px;max-width:100%;">
+                <canvas id="graph-canvas" style="display:none;max-width:100%;height:100% !important;"></canvas>
+            </div>
+            <div id="graph-error" style="display:none;text-align:center;padding:1rem;color:#c62828;background:#ffebee;border-radius:8px;"></div>
         </div>
-        <canvas id="graph-canvas" width="800" height="400" style="display:none;"></canvas>
-        <div id="graph-error" style="display:none;text-align:center;padding:2rem;color:#c62828;background:#ffebee;border-radius:8px;margin-top:1rem;"></div>
+        
+        <!-- Question Ratings Chart -->
+        <div>
+            <h4 style="color:#555;margin-bottom:1rem;">Individual Question Ratings (Out of 100)</h4>
+            <div id="question-ratings-loading" style="text-align:center;padding:1rem;color:#666;">
+                <div>Loading question ratings...</div>
+            </div>
+            <div style="position:relative;height:300px;max-width:100%;">
+                <canvas id="question-ratings-canvas" style="display:none;max-width:100%;height:100% !important;"></canvas>
+            </div>
+            <div id="question-ratings-error" style="display:none;text-align:center;padding:1rem;color:#c62828;background:#ffebee;border-radius:8px;"></div>
+        </div>
     </div>
 </div>
+
+
 
 </body>
 </html>

@@ -2,6 +2,134 @@
 require_once __DIR__ . '/../lib/bootstrap.php';
 ensure_schema();
 
+// Function to get question text based on section and question number
+function getQuestionText($section_name, $question_number) {
+    $questions = [];
+    
+    // Convert section name to lowercase for case-insensitive matching
+    $section_name = strtolower($section_name);
+    
+    switch ($section_name) {
+        case 'dwm':
+            $questions = [
+                1 => 'Are leaders actively involved in daily stand-up meetings and reinforcing Lean principles?',
+                2 => 'Do leaders provide regular coaching and mentoring to ensure Lean practices are understood and followed?',
+                3 => 'Are standardized work documents current, accessible, and effectively utilized by operators?',
+                4 => 'Are deviations from standardized work promptly identified and addressed?',
+                5 => 'Are abnormalities visible through visual management and acted upon effectively?',
+                6 => 'Are structured problem-solving tools (e.g., 5 Whys, Fishbone Diagrams) consistently used to address issues?',
+                7 => 'Do employees feel empowered to propose and implement process improvements?',
+                8 => 'Are KPIs reviewed daily, and are corrective actions taken when performance falls short of targets?',
+                9 => 'Is there a structured review mechanism (e.g., tiered meetings) to escalate and address issues across levels of the organization?',
+                10 => 'Are KPIs well-defined, relevant to manufacturing objectives, and covering all critical areas (e.g., quality, productivity, safety, and waste)?'
+            ];
+            break;
+        case 'hrms':
+            $questions = [
+                1 => 'Are HR policies and procedures clearly documented and accessible to all employees?',
+                2 => 'Is there a structured onboarding process for new employees?',
+                3 => 'Are performance evaluation systems consistently applied across all departments?',
+                4 => 'Is there a formal training and development program for employees?',
+                5 => 'Are employee grievances handled promptly and fairly?',
+                6 => 'Is there a system for identifying and developing high-potential employees?',
+                7 => 'Are safety protocols clearly communicated and regularly reviewed?',
+                8 => 'Is there a mechanism for employee feedback and suggestions?',
+                9 => 'Are compensation and benefits policies competitive and fair?',
+                10 => 'Is there a formal succession planning process in place?'
+            ];
+            break;
+        case 'ppc':
+            $questions = [
+                1 => 'Are production schedules clearly defined and communicated to all relevant departments?',
+                2 => 'Is there a system for tracking and managing production progress?',
+                3 => 'Are material requirements properly planned and communicated?',
+                4 => 'Is there a mechanism for handling production delays and disruptions?',
+                5 => 'Are production targets realistic and achievable?',
+                6 => 'Is there a system for monitoring and controlling production costs?',
+                7 => 'Are production processes standardized and documented?',
+                8 => 'Is there a mechanism for continuous improvement in production planning?',
+                9 => 'Are production resources (equipment, manpower) properly allocated?',
+                10 => 'Is there a system for measuring and improving production efficiency?'
+            ];
+            break;
+        case 'prod':
+            $questions = [
+                1 => 'Are production processes clearly defined and documented?',
+                2 => 'Is there a system for monitoring production quality and performance?',
+                3 => 'Are production targets realistic and consistently achieved?',
+                4 => 'Is there a mechanism for handling production issues and bottlenecks?',
+                5 => 'Are production resources (equipment, manpower) properly utilized?',
+                6 => 'Is there a system for continuous improvement in production processes?',
+                7 => 'Are production costs monitored and controlled effectively?',
+                8 => 'Is there a mechanism for employee training and skill development?',
+                9 => 'Are production schedules adhered to consistently?',
+                10 => 'Is there a system for measuring and improving production efficiency?'
+            ];
+            break;
+        case 'quality':
+            $questions = [
+                1 => 'Are quality standards clearly defined and communicated to all employees?',
+                2 => 'Is there a system for monitoring and controlling product quality?',
+                3 => 'Are quality control procedures consistently followed?',
+                4 => 'Is there a mechanism for handling quality issues and customer complaints?',
+                5 => 'Are quality metrics regularly reviewed and acted upon?',
+                6 => 'Is there a system for continuous improvement in quality processes?',
+                7 => 'Are quality training programs regularly conducted?',
+                8 => 'Is there a mechanism for supplier quality management?',
+                9 => 'Are quality costs monitored and controlled effectively?',
+                10 => 'Is there a system for measuring and improving customer satisfaction?'
+            ];
+            break;
+        case 'stores':
+            $questions = [
+                1 => 'Are inventory levels properly monitored and controlled?',
+                2 => 'Is there a system for managing stock levels and reorder points?',
+                3 => 'Are storage areas organized and properly maintained?',
+                4 => 'Is there a mechanism for handling inventory discrepancies?',
+                5 => 'Are inventory costs monitored and controlled effectively?',
+                6 => 'Is there a system for continuous improvement in inventory management?',
+                7 => 'Are inventory procedures clearly documented and followed?',
+                8 => 'Is there a mechanism for supplier performance evaluation?',
+                9 => 'Are inventory reports regularly generated and reviewed?',
+                10 => 'Is there a system for measuring and improving inventory accuracy?'
+            ];
+            break;
+        case 'layout':
+            $questions = [
+                1 => 'Is the facility layout optimized for efficient material flow?',
+                2 => 'Are workstations properly designed and ergonomically sound?',
+                3 => 'Is there adequate space for all operations and storage needs?',
+                4 => 'Are safety considerations integrated into the layout design?',
+                5 => 'Is the layout flexible enough to accommodate future changes?',
+                6 => 'Are material handling routes optimized for efficiency?',
+                7 => 'Is there adequate lighting and ventilation in all areas?',
+                8 => 'Are emergency exits and evacuation routes clearly marked?',
+                9 => 'Is the layout designed to minimize waste and improve productivity?',
+                10 => 'Is there a system for continuous improvement in layout design?'
+            ];
+            break;
+    }
+    
+    // Handle alphanumeric question numbers like "1_1"
+    if (strpos($question_number, '_') !== false) {
+        $parts = explode('_', $question_number);
+        $main_question = intval($parts[0]);
+        $sub_question = intval($parts[1]);
+        
+        if (isset($questions[$main_question])) {
+            return $questions[$main_question];
+        }
+    }
+    
+    // Handle regular numeric question numbers
+    if (isset($questions[intval($question_number)])) {
+        return $questions[intval($question_number)];
+    }
+    
+    // Fallback for unknown questions
+    return "Question text not available";
+}
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -139,6 +267,8 @@ try {
     echo '<form method="post" action="' . htmlspecialchars($_SERVER['PHP_SELF']) . '" id="all_assessments_form">';
     echo '<input type="hidden" name="form_type" value="all_assessments_edit">';
     
+
+    
     foreach ($submissions as $sub) {
         echo '<div style="border:1px solid #ccc;border-radius:8px;margin-bottom:2rem;padding:1.5rem;background:#f9f9f9;">';
         echo '<h4 style="margin-top:0;">Assessment ID: ' . htmlspecialchars($sub['id']) . ' | ' . htmlspecialchars($sub['organization_name']) . ' | ' . htmlspecialchars($sub['assessment_date']) . '</h4>';
@@ -158,9 +288,90 @@ try {
             echo '<br>';
         }
         
+        // Get general details for this submission
+        try {
+            $generalDetails = $pdo->prepare("SELECT * FROM general_details WHERE submission_id = ?");
+            $generalDetails->execute([$sub['id']]);
+            $gd = $generalDetails->fetch(PDO::FETCH_ASSOC);
+            
+            if ($gd) {
+                echo '<div style="margin:1em 0; padding:1em; background:#e8f5e8; border: 1px solid #4CAF50; border-radius: 8px;">';
+                echo '<h5 style="margin:0 0 0.5em 0; color: #2e7d32; border-bottom: 2px solid #4CAF50; padding-bottom: 5px;">📋 General Details</h5>';
+                
+                $generalFields = [
+                    'company_name' => 'Company Name',
+                    'annual_turnover' => 'Annual Turnover',
+                    'number_of_units' => 'Number of Units',
+                    'company_type' => 'Company Type',
+                    'plant_capacity' => 'Plant Capacity',
+                    'total_manpower' => 'Total Manpower',
+                    'operating_hours' => 'Operating Hours',
+                    'number_of_dept' => 'Number of Departments',
+                    'ot_policy' => 'OT Policy',
+                    'incentive_policy' => 'Incentive Policy',
+                    'vision' => 'Vision',
+                    'mission' => 'Mission',
+                    'major_customers' => 'Major Customers',
+                    'major_products' => 'Major Products',
+                    'required_improvements' => 'Required Improvements',
+                    'current_projects' => 'Current Projects',
+                    'expansion_plan' => 'Expansion Plan',
+                    'erp_usage' => 'ERP Usage'
+                ];
+                
+                $hasContent = false;
+                foreach ($generalFields as $field => $label) {
+                    if (isset($gd[$field]) && trim($gd[$field]) !== '') {
+                        if (!$hasContent) {
+                            echo '<div style="display: grid; grid-template-columns: 1fr 2fr; gap: 10px; align-items: start;">';
+                            $hasContent = true;
+                        }
+                        echo '<div style="font-weight: 600; color: #2e7d32;">' . htmlspecialchars($label) . ':</div>';
+                        echo '<div style="color: #333; word-wrap: break-word;">' . nl2br(htmlspecialchars($gd[$field])) . '</div>';
+                    }
+                }
+                
+                if ($hasContent) {
+                    echo '</div>';
+                } else {
+                    echo '<div style="color: #666; font-style: italic;">No general details available</div>';
+                }
+                echo '</div>';
+            }
+        } catch (Exception $e) {
+            // Silently continue if general_details table doesn't exist
+        }
+        
+        // Get section descriptions for this submission
+        try {
+            $sectionDescriptions = $pdo->prepare("SELECT * FROM section_descriptions WHERE submission_id = ? ORDER BY section_name, fill_number");
+            $sectionDescriptions->execute([$sub['id']]);
+            $sections = $sectionDescriptions->fetchAll(PDO::FETCH_ASSOC);
+            
+            if ($sections) {
+                echo '<div style="margin:1em 0; padding:1em; background:#fff3cd; border: 1px solid #ffc107; border-radius: 8px;">';
+                echo '<h5 style="margin:0 0 0.5em 0; color: #856404; border-bottom: 2px solid #ffc107; padding-bottom: 5px;">📝 Section Descriptions</h5>';
+                
+                foreach ($sections as $section) {
+                    echo '<div style="margin-bottom: 1em; padding: 0.5em; background: white; border-radius: 5px; border-left: 4px solid #ffc107;">';
+                    echo '<div style="font-weight: 600; color: #856404;">' . htmlspecialchars($section['section_name']) . ' (Fill #' . htmlspecialchars($section['fill_number']) . ')</div>';
+                    echo '<div style="color: #333; margin-top: 0.5em; word-wrap: break-word;">' . nl2br(htmlspecialchars($section['description'])) . '</div>';
+                    echo '</div>';
+                }
+                echo '</div>';
+            }
+        } catch (Exception $e) {
+            // Silently continue if section_descriptions table doesn't exist
+        }
+        
         // Get answers for this submission
         try {
-            $answers = $pdo->prepare("SELECT id, submission_id, section_name, question_number, rating, remarks, image_path FROM answers WHERE submission_id = ? ORDER BY section_name, question_number+0, question_number");
+            $answers = $pdo->prepare("SELECT id, submission_id, section_name, question_number, rating, remarks, image_path FROM answers WHERE submission_id = ? ORDER BY section_name, 
+                CASE 
+                    WHEN question_number REGEXP '^[0-9]+$' THEN CAST(question_number AS UNSIGNED)
+                    WHEN question_number REGEXP '^[0-9]+_[0-9]+$' THEN CAST(SUBSTRING_INDEX(question_number, '_', 1) AS UNSIGNED) * 1000 + CAST(SUBSTRING_INDEX(question_number, '_', -1) AS UNSIGNED)
+                    ELSE 999999
+                END, question_number");
             $answers->execute([$sub['id']]);
             $ans = $answers->fetchAll(PDO::FETCH_ASSOC);
             
@@ -172,8 +383,14 @@ try {
                         $current_section = $a['section_name'];
                         echo '<h5 style="margin:1em 0 0.5em 0; color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 5px;">Section: ' . htmlspecialchars($current_section) . '</h5>';
                         
-                        echo '<table border="1" cellpadding="6" cellspacing="0" style="width:100%;margin-bottom:1em;background:#fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">';
-                        echo '<tr style="background:linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);"><th style="padding: 12px; border: none;">Q#</th><th style="padding: 12px; border: none;">Rating</th><th style="padding: 12px; border: none;">Remarks</th><th style="padding: 12px; border: none;">Image</th></tr>';
+                        echo '<table border="1" cellpadding="6" cellspacing="0" style="width:100%;margin-bottom:1em;background:#fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1); table-layout: fixed;">';
+                        echo '<tr style="background:linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);">';
+                        echo '<th style="padding: 12px; border: none; width: 8%;">Q#</th>';
+                        echo '<th style="padding: 12px; border: none; width: 35%;">Question Text</th>';
+                        echo '<th style="padding: 12px; border: none; width: 12%;">Rating</th>';
+                        echo '<th style="padding: 12px; border: none; width: 35%;">Remarks</th>';
+                        echo '<th style="padding: 12px; border: none; width: 10%;">Image</th>';
+                        echo '</tr>';
                     }
                     
                     $aid = isset($a['id']) ? $a['id'] : '';
@@ -184,6 +401,7 @@ try {
                     
                     echo '<tr>';
                     echo '<td>' . htmlspecialchars($a['question_number']) . '</td>';
+                    echo '<td style="max-width: 300px; word-wrap: break-word; font-size: 0.9em; line-height: 1.4; color: #555;">' . htmlspecialchars(getQuestionText($a['section_name'], $a['question_number'])) . '</td>';
                     echo '<td><input type="number" name="answers[' . $aid . '][rating]" min="0" max="5" value="' . ($a['rating'] !== null ? htmlspecialchars($a['rating']) : '') . '" style="width:4em;">';
                     echo '<input type="hidden" name="answers[' . $aid . '][original_rating]" value="' . htmlspecialchars($a['rating']) . '">';
                     echo '</td>';
@@ -221,7 +439,6 @@ try {
     // Save button
     echo '<div style="position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 1000; background: white; padding: 15px 25px; border-radius: 25px; box-shadow: 0 4px 20px rgba(0,0,0,0.3); border: 2px solid #28a745;">';
     echo '<button type="submit" class="btn btn-success" style="font-size: 16px; font-weight: bold; padding: 12px 25px; border-radius: 20px; background: linear-gradient(135deg, #28a745 0%, #20c997 100%); border: none; color: white; box-shadow: 0 2px 10px rgba(40, 167, 69, 0.3);">💾 Save All Changes</button>';
-    echo '<button type="button" id="reset-changes" class="btn btn-warning" style="margin-left: 10px; font-size: 14px; padding: 8px 15px; border-radius: 15px; background: linear-gradient(135deg, #ffc107 0%, #fd7e14 100%); border: none; color: white; box-shadow: 0 2px 10px rgba(255, 193, 7, 0.3);">🔄 Reset Changes</button>';
     echo '</div>';
     
     // Changes summary display
@@ -239,6 +456,8 @@ try {
     console.log("showGraph function available:", typeof window.showGraph);
     console.log("Chart.js available:", typeof Chart);
     console.log("Graph modal element:", document.getElementById("graph-modal"));
+    
+
     
     // Auto-hide success/error messages after 5 seconds
     setTimeout(function() {
@@ -358,17 +577,7 @@ try {
         }
     });
     
-    // Add reset changes functionality
-    document.getElementById("reset-changes").addEventListener("click", function() {
-        if (confirm("Are you sure you want to reset all changes? This will restore all fields to their original values.")) {
-            const inputs = document.querySelectorAll("input[type=\'number\'], textarea");
-            inputs.forEach(function(input) {
-                input.value = input.dataset.originalValue;
-                markAsUnchanged(input);
-            });
-            updateChangesSummary();
-        }
-    });
+
     </script>';
     
     // Add CSS for changed fields

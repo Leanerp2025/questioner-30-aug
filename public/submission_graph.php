@@ -66,6 +66,24 @@ try {
         $data[] = $percentage;
     }
     
+    // Get individual question ratings for this submission
+    $questionRatings = $pdo->prepare("SELECT question_number, rating FROM answers WHERE submission_id = ? AND rating IS NOT NULL ORDER BY 
+        CASE 
+            WHEN question_number REGEXP '^[0-9]+$' THEN CAST(question_number AS UNSIGNED)
+            WHEN question_number REGEXP '^[0-9]+_[0-9]+$' THEN CAST(SUBSTRING_INDEX(question_number, '_', 1) AS UNSIGNED) * 1000 + CAST(SUBSTRING_INDEX(question_number, '_', -1) AS UNSIGNED)
+            ELSE 999999
+        END, question_number");
+    $questionRatings->execute([$id]);
+    $questionData = $questionRatings->fetchAll(PDO::FETCH_ASSOC);
+    
+    $questionLabels = [];
+    $questionValues = [];
+    foreach ($questionData as $q) {
+        $questionLabels[] = 'Q' . $q['question_number'];
+        // Convert 0-5 rating to 0-100 scale
+        $questionValues[] = round(($q['rating'] / 5) * 100, 1);
+    }
+    
     $result = [
         "type" => "bar",
         "data" => [
@@ -86,6 +104,12 @@ try {
                 "y" => ["beginAtZero" => true, "max" => 100]
             ]
         ]
+    ];
+    
+    // Add question ratings data to the response
+    $result["question_ratings"] = [
+        "labels" => $questionLabels,
+        "values" => $questionValues
     ];
     
     error_log("Graph data generated: " . json_encode($result));

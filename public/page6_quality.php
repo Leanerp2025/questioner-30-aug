@@ -29,12 +29,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $member_name = $_SESSION['assessment_data']['name'] ?? 'unknown';
             $member_name = preg_replace('/[^a-zA-Z0-9]/','_',$member_name); // Sanitize member name for folder
             
-            $dir = __DIR__ . '/../uploads/' . $submission_id . '_' . $member_name . '/' . $section . '/q' . $i . '/';
+            // Determine the question number suffix based on current fill count
+            $suffix = ($fill_count === 1) ? '' : '_' . ($fill_count - 1);
+            $question_number = ($suffix === '') ? $i : $i . $suffix;
+            
+            $dir = __DIR__ . '/../uploads/' . $submission_id . '_' . $member_name . '/' . $section . '/q' . $question_number . '/';
             if (!is_dir($dir)) { mkdir($dir, 0777, true); }
             $filename = date('Ymd_His') . '_' . uniqid() . ($ext?'.'.$ext:'');
             $dest = $dir . $filename;
             if (move_uploaded_file($_FILES[$field]['tmp_name'], $dest)) {
-                $_SESSION['assessment_data'][$section]["q{$i}_image"] = 'uploads/' . $submission_id . '_' . $member_name . '/' . $section . '/q' . $i . '/' . $filename;
+                $_SESSION['assessment_data'][$section]["q{$i}_image"] = 'uploads/' . $submission_id . '_' . $member_name . '/' . $section . '/q' . $question_number . '/' . $filename;
             }
         }
     }

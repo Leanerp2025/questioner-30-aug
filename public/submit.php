@@ -48,62 +48,63 @@ try {
         $submission_id = $pdo->lastInsertId();
     }
 
-    // Update general details if they exist
+    // Update general details if they exist and have actual content
     if (isset($_SESSION['assessment_data']['general_details']) && !empty($_SESSION['assessment_data']['general_details'])) {
         $gd = $_SESSION['assessment_data']['general_details'];
         
-        // Check if general details already exist for this submission
-        $checkStmt = $pdo->prepare("SELECT id FROM general_details WHERE submission_id = ?");
-        $checkStmt->execute([$submission_id]);
+        // Check if any field has actual content (not just empty strings or null)
+        $hasContent = false;
+        $fields = ['company_name', 'annual_turnover', 'number_of_units', 'company_type', 'plant_capacity', 'total_manpower', 'operating_hours', 'number_of_dept', 'ot_policy', 'incentive_policy', 'vision', 'mission', 'major_customers', 'major_products', 'required_improvements', 'current_projects', 'expansion_plan', 'erp_usage'];
         
-        if ($checkStmt->rowCount() > 0) {
-            // Update existing general details
-            $updateGD = $pdo->prepare("UPDATE general_details SET company_name=?, annual_turnover=?, number_of_units=?, company_type=?, plant_capacity=?, total_manpower=?, operating_hours=?, number_of_dept=?, ot_policy=?, incentive_policy=?, vision=?, mission=?, major_customers=?, major_products=?, required_improvements=?, current_projects=?, expansion_plan=?, erp_usage=? WHERE submission_id=?");
-            $updateGD->execute([
-                $gd['company_name'],
-                $gd['annual_turnover'],
-                $gd['number_of_units'],
-                $gd['company_type'],
-                $gd['plant_capacity'],
-                $gd['total_manpower'],
-                $gd['operating_hours'],
-                $gd['number_of_dept'],
-                $gd['ot_policy'],
-                $gd['incentive_policy'],
-                $gd['vision'],
-                $gd['mission'],
-                $gd['major_customers'],
-                $gd['major_products'],
-                $gd['required_improvements'],
-                $gd['current_projects'],
-                $gd['expansion_plan'],
-                $gd['erp_usage'],
-                $submission_id
-            ]);
-        } else {
-            // Insert new general details
-            $insertGD = $pdo->prepare("INSERT INTO general_details (submission_id, company_name, annual_turnover, number_of_units, company_type, plant_capacity, total_manpower, operating_hours, number_of_dept, ot_policy, incentive_policy, vision, mission, major_customers, major_products, required_improvements, current_projects, expansion_plan, erp_usage) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
-            $insertGD->execute([
-                $submission_id,
-                $gd['company_name'],
-                $gd['annual_turnover'],
-                $gd['number_of_units'],
-                $gd['company_type'],
-                $gd['plant_capacity'],
-                $gd['total_manpower'],
-                $gd['operating_hours'],
-                $gd['number_of_dept'],
-                $gd['ot_policy'],
-                $gd['incentive_policy'],
-                $gd['vision'],
-                $gd['mission'],
-                $gd['major_customers'],
-                $gd['major_products'],
-                $gd['required_improvements'],
-                $gd['current_projects'],
-                $gd['expansion_plan'],
-                $gd['erp_usage']
-            ]);
+        foreach ($fields as $field) {
+            if (isset($gd[$field]) && trim($gd[$field]) !== '') {
+                $hasContent = true;
+                break;
+            }
+        }
+        
+        // Only proceed if there's actual content
+        if ($hasContent) {
+            // Check if general details already exist for this submission
+            $checkStmt = $pdo->prepare("SELECT id FROM general_details WHERE submission_id = ?");
+            $checkStmt->execute([$submission_id]);
+            
+            if ($checkStmt->rowCount() > 0) {
+                // Update existing general details - only update fields with content
+                $updateFields = [];
+                $updateValues = [];
+                
+                foreach ($fields as $field) {
+                    if (isset($gd[$field]) && trim($gd[$field]) !== '') {
+                        $updateFields[] = "{$field} = ?";
+                        $updateValues[] = trim($gd[$field]);
+                    }
+                }
+                
+                if (!empty($updateFields)) {
+                    $updateValues[] = $submission_id;
+                    $updateGD = $pdo->prepare("UPDATE general_details SET " . implode(', ', $updateFields) . " WHERE submission_id = ?");
+                    $updateGD->execute($updateValues);
+                }
+            } else {
+                // Insert new general details - only insert fields with content
+                $insertFields = ['submission_id'];
+                $insertValues = [$submission_id];
+                $placeholders = ['?'];
+                
+                foreach ($fields as $field) {
+                    if (isset($gd[$field]) && trim($gd[$field]) !== '') {
+                        $insertFields[] = $field;
+                        $insertValues[] = trim($gd[$field]);
+                        $placeholders[] = '?';
+                    }
+                }
+                
+                if (count($insertFields) > 1) { // More than just submission_id
+                    $insertGD = $pdo->prepare("INSERT INTO general_details (" . implode(', ', $insertFields) . ") VALUES (" . implode(', ', $placeholders) . ")");
+                    $insertGD->execute($insertValues);
+                }
+            }
         }
     }
 
@@ -128,7 +129,7 @@ try {
 // Clear session for next run
 session_destroy();
 
-// Display success popup with submission ID
+// Display simple success page with submission ID, date, and time
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -186,17 +187,25 @@ session_destroy();
         }
         .submission-id {
             background: #f8f9fa;
-            border: 2px solid #e9ecef;
+            border: 2px solid #007bff;
             border-radius: 10px;
             padding: 20px;
             margin: 25px 0;
             font-size: 18px;
             font-weight: bold;
-            color: #495057;
+            color: #007bff;
         }
         .submission-id span {
             color: #007bff;
             font-size: 24px;
+        }
+        .submission-time {
+            background: #e8f5e8;
+            border: 2px solid #4CAF50;
+            border-radius: 10px;
+            padding: 15px;
+            margin: 20px 0;
+            color: #2e7d32;
         }
         .message {
             color: #666;
@@ -227,14 +236,6 @@ session_destroy();
         .btn-secondary:hover {
             background: #545b62;
         }
-        .submission-time {
-            background: #e8f5e8;
-            border: 2px solid #4CAF50;
-            border-radius: 10px;
-            padding: 15px;
-            margin: 20px 0;
-            color: #2e7d32;
-        }
     </style>
 </head>
 <body>
@@ -242,8 +243,7 @@ session_destroy();
         <div class="success-icon">✓</div>
         <h1>Assessment Submitted Successfully!</h1>
         <p class="message">
-            Your Business Excellence Assessment has been completed and saved to our database. 
-            You can now view, edit, or download your assessment using the submission ID below.
+            Your Business Excellence Assessment has been completed and saved to our database.
         </p>
         
         <div class="submission-id">
@@ -261,7 +261,6 @@ session_destroy();
         
         <div style="margin-top: 30px;">
             <a href="index.php" class="btn">Start New Assessment</a>
-            <a href="all_assessments.php" class="btn btn-secondary" target="_blank">View All Assessments</a>
         </div>
     </div>
 </body>

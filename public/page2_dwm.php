@@ -31,12 +31,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 			$member_name = $_SESSION['assessment_data']['name'] ?? 'unknown';
 			$member_name = preg_replace('/[^a-zA-Z0-9]/','_',$member_name); // Sanitize member name for folder
 			
-			$dir = __DIR__ . '/../uploads/' . $submission_id . '_' . $member_name . '/' . $section . '/q' . $i . '/';
+			// Determine the question number suffix based on current fill count
+			$suffix = ($fill_count === 1) ? '' : '_' . ($fill_count - 1);
+			$question_number = ($suffix === '') ? $i : $i . $suffix;
+			
+			$dir = __DIR__ . '/../uploads/' . $submission_id . '_' . $member_name . '/' . $section . '/q' . $question_number . '/';
 			if (!is_dir($dir)) { mkdir($dir, 0777, true); }
 			$filename = date('Ymd_His') . '_' . uniqid() . ($ext?'.'.$ext:'');
 			$dest = $dir . $filename;
 			if (move_uploaded_file($_FILES[$field]['tmp_name'], $dest)) {
-				$_SESSION['assessment_data'][$section]["q{$i}_image"] = 'uploads/' . $submission_id . '_' . $member_name . '/' . $section . '/q' . $i . '/' . $filename;
+				$_SESSION['assessment_data'][$section]["q{$i}_image"] = 'uploads/' . $submission_id . '_' . $member_name . '/' . $section . '/q' . $question_number . '/' . $filename;
 			}
 		}
 	}
@@ -59,11 +63,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		$submission_id = $_SESSION['temp_submission_id'];
 		// Determine suffix for this fill
 		$suffix = ($fill_count === 1) ? '' : '_' . ($fill_count - 1);
-		// Section description storage: insert into section_descriptions table
+		// Section description storage: insert into section_descriptions table only if description has content
 		$desc = $_SESSION['assessment_data'][$section]["section_description"] ?? '';
-		if (trim($desc) !== '') {
+		if (isset($_SESSION['assessment_data'][$section]["section_description"]) && trim($desc) !== '') {
 			$stmtDesc = $pdo->prepare("INSERT INTO section_descriptions (submission_id, section_name, fill_number, description) VALUES (?,?,?,?)");
-			$stmtDesc->execute([$submission_id, strtoupper($section), $fill_count, $desc]);
+			$stmtDesc->execute([$submission_id, strtoupper($section), $fill_count, trim($desc)]);
 		}
 		// Save each question for this fill
 		$stmtA = $pdo->prepare("INSERT INTO answers (submission_id, section_name, question_number, rating, remarks, image_path) VALUES (?,?,?,?,?,?)");
@@ -106,8 +110,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		$submission_id = $_SESSION['temp_submission_id'];
 		// Determine suffix for this fill
 		$suffix = ($fill_count === 1) ? '' : '_' . ($fill_count - 1);
+		// Only insert section description if it has actual content
 		$desc = $_SESSION['assessment_data'][$section]["section_description"] ?? '';
-		if (trim($desc) !== '') {
+		if (isset($_SESSION['assessment_data'][$section]["section_description"]) && trim($desc) !== '') {
 			$desc_qn = ($suffix === '') ? '0' : '0' . $suffix;
 			$stmtA = $pdo->prepare("INSERT INTO answers (submission_id, section_name, question_number, rating, remarks, image_path) VALUES (?,?,?,?,?,?)");
 			$stmtA->execute([$submission_id, strtoupper($section), $desc_qn, null, '', '']);
@@ -159,13 +164,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 				break;
 			}
 		}
-		if ($has_unsaved || !empty($_SESSION['assessment_data'][$section]["section_description"])) {
+		if ($has_unsaved || (isset($_SESSION['assessment_data'][$section]["section_description"]) && trim($_SESSION['assessment_data'][$section]["section_description"]) !== '')) {
 			$suffix = ($fill_count === 1) ? '' : '_' . ($fill_count - 1);
-			// Save section description
+			// Save section description only if it has content
 			$desc = $_SESSION['assessment_data'][$section]["section_description"] ?? '';
-			if (trim($desc) !== '') {
+			if (isset($_SESSION['assessment_data'][$section]["section_description"]) && trim($desc) !== '') {
 				$stmtDesc = $pdo->prepare("INSERT INTO section_descriptions (submission_id, section_name, fill_number, description) VALUES (?,?,?,?)");
-				$stmtDesc->execute([$submission_id, strtoupper($section), $fill_count, $desc]);
+				$stmtDesc->execute([$submission_id, strtoupper($section), $fill_count, trim($desc)]);
 			}
 			// Save question answers
 			$stmtA = $pdo->prepare("INSERT INTO answers (submission_id, section_name, question_number, rating, remarks, image_path) VALUES (?,?,?,?,?,?)");
