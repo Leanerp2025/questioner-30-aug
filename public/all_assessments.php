@@ -1,6 +1,11 @@
 <?php
-require_once __DIR__ . '/../lib/bootstrap.php';
+error_reporting(E_ALL);
+ini_set('display_errors', 1);
+
+session_start();
+require_once '../lib/bootstrap.php';
 ensure_schema();
+$pdo = db();
 
 // Function to get question text based on section and question number
 function getQuestionText($section_name, $question_number) {
@@ -130,17 +135,26 @@ function getQuestionText($section_name, $question_number) {
     return "Question text not available";
 }
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
-// Handle form submission for editing answers
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['form_type']) && $_POST['form_type'] === 'all_assessments_edit') {
+// Handle form submission for editing
+if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['form_type']) && $_POST['form_type'] === 'all_assessments_edit') {
     try {
-        $pdo = db();
-        $updatedCount = 0;
-        $errors = [];
-        $warnings = [];
+        $pdo->beginTransaction();
+
+        // Combine member names and designations into comma-separated strings
+        $member_names = $_POST['member_names'] ?? [];
+        $member_designations = $_POST['member_designations'] ?? [];
+        $all_names = implode(', ', array_filter(array_map('trim', $member_names)));
+        $all_designations = implode(', ', array_map('trim', $member_designations));
+
+        $stmt = $pdo->prepare("UPDATE submissions SET organization_name = ?, location = ?, assessment_date = ?, name = ?, designation = ? WHERE id = ?");
+        $stmt->execute([
+            $_POST['organization_name'],
+            $_POST['location'],
+            $_POST['assessment_date'],
+            $all_names,
+            $all_designations,
+            $_POST['submission_id']
+        ]);
         
         if (isset($_POST['answers']) && is_array($_POST['answers'])) {
             foreach ($_POST['answers'] as $answerId => $answerData) {
@@ -256,10 +270,96 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['form_type']) && $_POS
 
 try {
     $pdo = db();
-    $submissions = $pdo->query("SELECT * FROM submissions ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
+    
+    // Handle search functionality
+    $search_term = isset($_GET['search']) ? trim($_GET['search']) : '';
+    $search_type = isset($_GET['search_type']) ? $_GET['search_type'] : 'all';
+    
+    // Build the query based on search parameters
+    $where_conditions = [];
+    $params = [];
+    
+    if (!empty($search_term)) {
+        switch ($search_type) {
+            case 'organization':
+                $where_conditions[] = "organization_name LIKE ?";
+                $params[] = "%$search_term%";
+                break;
+            case 'location':
+                $where_conditions[] = "location LIKE ?";
+                $params[] = "%$search_term%";
+                break;
+            case 'members':
+                $where_conditions[] = "(name LIKE ? OR designation LIKE ?)";
+                $params[] = "%$search_term%";
+                $params[] = "%$search_term%";
+                break;
+            case 'date':
+                $where_conditions[] = "assessment_date LIKE ?";
+                $params[] = "%$search_term%";
+                break;
+            case 'all':
+            default:
+                $where_conditions[] = "(organization_name LIKE ? OR location LIKE ? OR name LIKE ? OR designation LIKE ? OR assessment_date LIKE ?)";
+                $params[] = "%$search_term%";
+                $params[] = "%$search_term%";
+                $params[] = "%$search_term%";
+                $params[] = "%$search_term%";
+                $params[] = "%$search_term%";
+                break;
+        }
+    }
+    
+    $sql = "SELECT * FROM submissions";
+    if (!empty($where_conditions)) {
+        $sql .= " WHERE " . implode(" AND ", $where_conditions);
+    }
+    $sql .= " ORDER BY id DESC";
+    
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $submissions = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    
+    // Display search form
+    echo '<div style="background: #f8f9fa; padding: 20px; margin-bottom: 20px; border-radius: 8px; border: 1px solid #dee2e6;">';
+    echo '<h3 style="margin-top: 0; color: #495057;">🔍 Search Assessments</h3>';
+    echo '<form method="get" action="' . htmlspecialchars($_SERVER['PHP_SELF']) . '" style="display: flex; gap: 15px; align-items: end; flex-wrap: wrap;">';
+    echo '<div style="flex: 1; min-width: 200px;">';
+    echo '<label for="search" style="display: block; margin-bottom: 5px; font-weight: 600; color: #495057;">Search Term:</label>';
+    echo '<input type="text" id="search" name="search" value="' . htmlspecialchars($search_term) . '" placeholder="Enter search term..." style="width: 100%; padding: 10px; border: 1px solid #ced4da; border-radius: 4px; font-size: 14px;">';
+    echo '</div>';
+    echo '<div style="min-width: 150px;">';
+    echo '<label for="search_type" style="display: block; margin-bottom: 5px; font-weight: 600; color: #495057;">Search In:</label>';
+    echo '<select id="search_type" name="search_type" style="width: 100%; padding: 10px; border: 1px solid #ced4da; border-radius: 4px; font-size: 14px;">';
+    echo '<option value="all"' . ($search_type === 'all' ? ' selected' : '') . '>All Fields</option>';
+    echo '<option value="organization"' . ($search_type === 'organization' ? ' selected' : '') . '>Organization Name</option>';
+    echo '<option value="location"' . ($search_type === 'location' ? ' selected' : '') . '>Location</option>';
+    echo '<option value="members"' . ($search_type === 'members' ? ' selected' : '') . '>Members</option>';
+    echo '<option value="date"' . ($search_type === 'date' ? ' selected' : '') . '>Assessment Date</option>';
+    echo '</select>';
+    echo '</div>';
+    echo '<div style="display: flex; gap: 10px;">';
+    echo '<button type="submit" style="padding: 10px 20px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 14px;">🔍 Search</button>';
+    echo '<a href="' . htmlspecialchars($_SERVER['PHP_SELF']) . '" style="padding: 10px 20px; background: #6c757d; color: white; text-decoration: none; border-radius: 4px; font-size: 14px;">🔄 Clear</a>';
+    echo '</div>';
+    echo '</form>';
+    
+    // Display search results count
+    if (!empty($search_term)) {
+        echo '<div style="margin-top: 15px; padding: 10px; background: #e7f3ff; border: 1px solid #b3d9ff; border-radius: 4px; color: #0056b3;">';
+        echo '📊 Found ' . count($submissions) . ' assessment(s) matching "' . htmlspecialchars($search_term) . '"';
+        echo '</div>';
+    }
+    echo '</div>';
     
     if (!$submissions) {
-        echo '<div style="padding:1em;">No assessments found.</div>';
+        echo '<div style="padding:1em; text-align: center; color: #6c757d; font-style: italic;">';
+        if (!empty($search_term)) {
+            echo 'No assessments found matching your search criteria.';
+        } else {
+            echo 'No assessments found.';
+        }
+        echo '</div>';
         exit;
     }
     
@@ -272,20 +372,20 @@ try {
     foreach ($submissions as $sub) {
         echo '<div style="border:1px solid #ccc;border-radius:8px;margin-bottom:2rem;padding:1.5rem;background:#f9f9f9;">';
         echo '<h4 style="margin-top:0;">Assessment ID: ' . htmlspecialchars($sub['id']) . ' | ' . htmlspecialchars($sub['organization_name']) . ' | ' . htmlspecialchars($sub['assessment_date']) . '</h4>';
-        echo '<b>Location:</b> ' . htmlspecialchars($sub['location']) . '<br>';
         
-        if (!empty($sub['submitted_at'])) {
-            echo '<b>Submitted At:</b> ' . htmlspecialchars($sub['submitted_at']) . '<br>';
-        } else {
-            echo '<b>Status:</b> <span style="color: #ffc107; font-weight: bold;">In Progress</span><br>';
-        }
-        
+        // Display member information
         if (!empty($sub['name'])) {
-            echo '<b>Member:</b> ' . htmlspecialchars($sub['name']);
+            echo '<div style="margin:1em 0; padding:1em; background:#e3f2fd; border: 1px solid #2196F3; border-radius: 8px;">';
+            echo '<h5 style="margin:0 0 0.5em 0; color: #1565C0; border-bottom: 2px solid #2196F3; padding-bottom: 5px;">👥 Member Information</h5>';
+            echo '<div style="display: grid; grid-template-columns: 1fr 2fr; gap: 10px; align-items: start;">';
+            echo '<div style="font-weight: 600; color: #1565C0;">Names:</div>';
+            echo '<div style="color: #333; word-wrap: break-word;">' . htmlspecialchars($sub['name']) . '</div>';
             if (!empty($sub['designation'])) {
-                echo ' <small>(' . htmlspecialchars($sub['designation']) . ')</small>';
+                echo '<div style="font-weight: 600; color: #1565C0;">Designations:</div>';
+                echo '<div style="color: #333; word-wrap: break-word;">' . htmlspecialchars($sub['designation']) . '</div>';
             }
-            echo '<br>';
+            echo '</div>';
+            echo '</div>';
         }
         
         // Get general details for this submission
@@ -430,8 +530,8 @@ try {
         
         // Action buttons
         echo '<div style="margin:1em 0;">'
-            . '<a href="download_pdf.php?id=' . $sub['id'] . '" class="btn btn-primary" style="margin-right:0.5em;" target="_blank">📄 Download PDF</a> '
-            . '<button type="button" class="btn btn-primary" onclick="event.preventDefault(); showGraph(' . $sub['id'] . ');">📊 View Graph</button>'
+            . '<a href="download_pdf.php?id=' . $sub['id'] . '" class="btn btn-success" style="margin-right:0.5em;" target="_blank">📄 Download PDF</a> '
+            . '<button type="button" class="btn btn-info" onclick="event.preventDefault(); showGraph(' . $sub['id'] . ');">📊 View Graph</button>'
             . '</div>';
         echo '</div>';
     }

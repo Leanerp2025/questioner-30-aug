@@ -73,8 +73,17 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     if (empty($_POST['assessment_date'])) {
         $errors[] = "Assessment Date is required.";
     }
-    if (empty($_POST['member_name'])) {
-        $errors[] = "Member Name is required.";
+    // Validate member names - at least one member name is required
+    $member_names = $_POST['member_names'] ?? [];
+    $has_valid_member = false;
+    foreach ($member_names as $name) {
+        if (!empty(trim($name))) {
+            $has_valid_member = true;
+            break;
+        }
+    }
+    if (!$has_valid_member) {
+        $errors[] = "At least one Member Name is required.";
     }
 
     // --- Process if valid ---
@@ -84,9 +93,31 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $_SESSION['assessment_data']['assessment_date'] = $_POST['assessment_date'] ?? date('Y-m-d');
         $_SESSION['assessment_data']['location'] = $_POST['location'] ?? '';
 
-        // Store single member information
-        $_SESSION['assessment_data']['name'] = $_POST['member_name'] ?? '';
-        $_SESSION['assessment_data']['designation'] = $_POST['member_designation'] ?? '';
+        // Store multiple member information
+        $member_names = $_POST['member_names'] ?? [];
+        $member_designations = $_POST['member_designations'] ?? [];
+        
+        // Filter out empty names and create member data
+        $members = [];
+        for ($i = 0; $i < count($member_names); $i++) {
+            if (!empty(trim($member_names[$i]))) {
+                $members[] = [
+                    'name' => trim($member_names[$i]),
+                    'designation' => trim($member_designations[$i] ?? '')
+                ];
+            }
+        }
+        
+        // Create comma-separated strings for all members
+        $all_names = implode(', ', array_column($members, 'name'));
+        $all_designations = implode(', ', array_column($members, 'designation'));
+
+        // Store the comma-separated strings for DB insertion
+        $_SESSION['assessment_data']['name'] = $all_names;
+        $_SESSION['assessment_data']['designation'] = $all_designations;
+
+        // Store all members as an array for multi-page logic
+        $_SESSION['assessment_data']['members'] = $members;
 
         // Store general details
         $general_details = [
@@ -186,7 +217,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             gap: 1rem;
         }
         
-        .btn-secondary {
+        		.btn-secondary {
             background-color: #6c757d;
             border-color: #6c757d;
             color: white;
@@ -197,20 +228,98 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             border-color: #17a2b8;
             color: white;
         }
+        
+        .btn-danger {
+            background-color: #dc3545;
+            border-color: #dc3545;
+            color: white;
+        }
+        
+        .btn-danger:hover {
+            background-color: #c82333;
+            border-color: #bd2130;
+        }
+        
+        .member-entry {
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 10px;
+            background-color: #f8f9fa;
+        }
+        
+        .member-entry:hover {
+            border-color: #007bff;
+            background-color: #f0f8ff;
+        }
+        
+        .remove-member-btn {
+            position: absolute;
+            top: -8px;
+            right: -8px;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background-color: #dc3545;
+            color: white;
+            border: 2px solid white;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            transition: all 0.2s ease;
+            z-index: 10;
+        }
+        
+        .remove-member-btn:hover {
+            background-color: #c82333;
+            transform: scale(1.1);
+            box-shadow: 0 3px 6px rgba(0,0,0,0.3);
+        }
+        
+        .remove-member-btn:active {
+            transform: scale(0.95);
+        }
+        
+        /* Graph modal improvements */
+        #graph-modal > div {
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+        
+        #section-charts-container,
+        #question-charts-container {
+            width: 100%;
+            max-width: 100%;
+        }
+        
+        #section-charts-container > div,
+        #question-charts-container > div {
+            width: 100%;
+            margin-bottom: 2rem;
+        }
+        
+        #section-charts-container canvas,
+        #question-charts-container canvas {
+            width: 100% !important;
+            max-width: 100% !important;
+        }
 	</style>
 </head>
 <body>
 
 <div class="container">
-	<header class="header">
+	<header class="header" style="padding-top: 0.5rem; padding-bottom: 0.5rem;">
 	<div class="title">
-            <div class="left-side">
-			    <img src="logo/Lean On Us.jpeg" alt="Logo" style="height: 40px; border-radius: 4px;">
-		<div>
+            <div class="left-side" style="width: 100%; justify-content: space-between; align-items: center;">
+                <img src="logo/lean on us without BG.png" alt="Lean On Us Logo" style="height: 70px; width: 160px; object-fit: contain; border-radius: 4px;">
+			    <div style="text-align: center;">
 				    <h2>Business Excellence Assessment</h2>
 				    <p>Page 1 of 8 • Assessment details</p>
 			    </div>
-                <img src="logo/LeanERP.jpeg" alt="LeanERP Logo" style="height: 40px; border-radius: 4px;">
+                <img src="logo/leanerp without BG.png" alt="LeanERP Logo" style="height: 70px; width: 160px; object-fit: contain; border-radius: 4px;">
 		</div>
 	</div>
 	<div class="progress"><div class="bar" style="width:12.5%"></div></div>
@@ -283,13 +392,27 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 			<hr style="margin: 2rem 0; border: 0; border-top: 1px solid var(--border-color);">
 
 			<h3>Member Information</h3>
-			<div class="form-group">
-				<label class="form-label">Name <span style="color: #dc3545;">*</span></label>
-				<input class="form-control" name="member_name" placeholder="Full Name" required>
+			<div id="members-container">
+				<div class="member-entry" data-member-id="1">
+					<div style="position: relative;">
+						<button type="button" class="remove-member-btn" style="display: none;" onclick="removeMember(this)" title="Remove member">
+							×
+						</button>
+						<div class="form-group">
+							<label class="form-label">Name <span style="color: #dc3545;">*</span></label>
+							<input class="form-control" name="member_names[]" placeholder="Full Name" required>
+						</div>
+						<div class="form-group">
+							<label class="form-label">Designation</label>
+							<input class="form-control" name="member_designations[]" placeholder="e.g. CEO, Plant Head">
+						</div>
+					</div>
+				</div>
 			</div>
-			<div class="form-group">
-				<label class="form-label">Designation</label>
-				<input class="form-control" name="member_designation" placeholder="e.g. CEO, Plant Head">
+			<div style="margin-bottom: 20px;">
+				<button type="button" class="btn btn-secondary" onclick="addMember()" style="padding: 10px 20px;">
+					➕ Add Another Member
+				</button>
 			</div>
 
 			<hr style="margin: 2rem 0; border: 0; border-top: 1px solid var(--border-color);">
@@ -414,15 +537,15 @@ window.showGraph = function(id) {
     
     // Show modal and reset state
     const modal = document.getElementById("graph-modal");
+    const sectionContainer = document.getElementById("section-charts-container");
     const sectionLoading = document.getElementById("graph-loading");
-    const sectionCanvas = document.getElementById("graph-canvas");
     const sectionError = document.getElementById("graph-error");
+    const questionContainer = document.getElementById("question-charts-container");
     const questionLoading = document.getElementById("question-ratings-loading");
-    const questionCanvas = document.getElementById("question-ratings-canvas");
     const questionError = document.getElementById("question-ratings-error");
     
-    if (!modal || !sectionLoading || !sectionCanvas || !sectionError || !questionLoading || !questionCanvas || !questionError) {
-        console.error("Required graph elements not found:", { modal, sectionLoading, sectionCanvas, sectionError, questionLoading, questionCanvas, questionError });
+    if (!modal || !sectionContainer || !sectionLoading || !sectionError || !questionContainer || !questionLoading || !questionError) {
+        console.error("Required graph elements not found:", { modal, sectionContainer, sectionLoading, sectionError, questionContainer, questionLoading, questionError });
         alert("Graph modal elements not found. Please refresh the page.");
         return;
     }
@@ -431,13 +554,21 @@ window.showGraph = function(id) {
     
     // Reset all states
     sectionLoading.style.display = "block";
-    sectionCanvas.style.display = "none";
     sectionError.style.display = "none";
     questionLoading.style.display = "block";
-    questionCanvas.style.display = "none";
     questionError.style.display = "none";
     
     console.log("Chart.js version:", Chart.version);
+    
+    // Register custom plugin for always-visible values
+    Chart.register({
+        id: 'alwaysVisibleValues',
+        afterDraw: function(chart) {
+            if (chart.drawValues) {
+                chart.drawValues();
+            }
+        }
+    });
     
     // Fetch graph data
     console.log("Fetching from: submission_graph.php?id=" + id);
@@ -453,16 +584,16 @@ window.showGraph = function(id) {
         .then(data => {
             console.log("Graph data received:", data);
             
-            // Create section ratings chart
-            if (data && data.data && data.data.labels && data.data.datasets) {
-                createSectionChart(data);
+            // Create section ratings charts
+            if (data && data.fill_graphs && Array.isArray(data.fill_graphs)) {
+                createSectionCharts(data.fill_graphs);
             } else {
                 throw new Error("Invalid section ratings data structure received");
             }
             
-            // Create question ratings chart
-            if (data && data.question_ratings && data.question_ratings.labels && data.question_ratings.values) {
-                createQuestionChart(data.question_ratings);
+            // Create question ratings charts
+            if (data && data.question_graphs && Array.isArray(data.question_graphs)) {
+                createQuestionCharts(data.question_graphs);
             } else {
                 questionError.style.display = "block";
                 questionError.innerHTML = "No question ratings data available for this assessment.";
@@ -477,128 +608,388 @@ window.showGraph = function(id) {
         });
 }
 
-// Function to create section ratings chart
-function createSectionChart(data) {
+// Function to create section ratings charts
+function createSectionCharts(fillGraphs) {
     const loading = document.getElementById("graph-loading");
-    const canvas = document.getElementById("graph-canvas");
+    const container = document.getElementById("section-charts-container");
     const error = document.getElementById("graph-error");
     
     loading.style.display = "none";
-    canvas.style.display = "block";
     
-    if (window.graphChart) {
-        console.log("Destroying existing section chart");
-        window.graphChart.destroy();
+    // Clear existing charts
+    container.innerHTML = '';
+    
+    // Destroy existing charts
+    if (window.sectionCharts) {
+        window.sectionCharts.forEach(chart => {
+            if (chart) chart.destroy();
+        });
     }
+    window.sectionCharts = [];
     
-    const ctx = canvas.getContext("2d");
-    console.log("Creating new section chart with data:", data);
+    console.log("Creating section charts with data:", fillGraphs);
     
-    // Update chart options to respect container height
-    if (data.options) {
-        data.options.maintainAspectRatio = false;
-        data.options.responsive = true;
-    }
+    fillGraphs.forEach((fillData, index) => {
+        // Create chart container
+        const chartDiv = document.createElement('div');
+        chartDiv.style.marginBottom = '2rem';
+        chartDiv.innerHTML = `
+            <h4 style="color:#555;margin-bottom:1rem;">${fillData.title} (Out of 100)</h4>
+            <div style="position:relative;height:400px;max-width:100%;">
+                <canvas id="section-chart-${index}" style="max-width:100%;height:100% !important;"></canvas>
+            </div>
+        `;
+        container.appendChild(chartDiv);
+        
+        // Create chart
+        const canvas = document.getElementById(`section-chart-${index}`);
+        const ctx = canvas.getContext("2d");
+        
+        const chart = new Chart(ctx, {
+            type: "bar",
+            data: {
+                labels: fillData.labels,
+                datasets: [{
+                    label: "Average Rating (%)",
+                    data: fillData.data,
+                    backgroundColor: "#0d6efd",
+                    borderColor: "#0d6efd",
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    title: {
+                        display: false
+                    },
+                    legend: {
+                        display: false
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return context.dataset.label + ': ' + context.parsed.y + '%';
+                            }
+                        }
+                    },
+                    alwaysVisibleValues: true
+                },
+                animation: {
+                    onComplete: function() {
+                        setTimeout(() => {
+                            const ctx = this.chart.ctx;
+                            ctx.font = 'bold 12px Arial';
+                            ctx.fillStyle = '#333';
+                            ctx.textAlign = 'center';
+                            ctx.textBaseline = 'bottom';
+                            
+                            this.data.datasets.forEach((dataset, i) => {
+                                const meta = this.getDatasetMeta(i);
+                                meta.data.forEach((bar, index) => {
+                                    const data = dataset.data[index];
+                                    if (data > 0) {
+                                        ctx.fillText(Math.round(data), bar.x, bar.y - 5);
+                                    }
+                                });
+                            });
+                        }, 100);
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 110,
+                        title: {
+                            display: true,
+                            text: "Rating (Out of 100)"
+                        },
+                        ticks: {
+                            callback: function(value) {
+                                return value === 110 ? null : value;
+                            }
+                        }
+                    },
+                    x: {
+                        title: {
+                            display: true,
+                            text: "Section"
+                        },
+                        ticks: {
+                            maxRotation: 45,
+                            minRotation: 0,
+                            padding: 10
+                        }
+                    }
+                }
+            }
+        });
+        
+        // Add custom method to draw values
+        chart.drawValues = function() {
+            const ctx = this.ctx;
+            ctx.font = 'bold 12px Arial';
+            ctx.fillStyle = '#333';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            
+            this.data.datasets.forEach((dataset, i) => {
+                const meta = this.getDatasetMeta(i);
+                meta.data.forEach((bar, index) => {
+                    const data = dataset.data[index];
+                    if (data > 0) {
+                        ctx.fillText(Math.round(data), bar.x, bar.y - 5);
+                    }
+                });
+            });
+        };
+        
+        // Draw values immediately and on resize
+        setTimeout(() => chart.drawValues(), 200);
+        chart.resize = function() {
+            Chart.prototype.resize.call(this);
+            setTimeout(() => this.drawValues(), 100);
+        };
+        
+        window.sectionCharts.push(chart);
+    });
     
-    window.graphChart = new Chart(ctx, data);
-    
-    console.log("Section chart created successfully");
+    console.log("Section charts created successfully");
 }
 
-// Function to create question ratings chart
-function createQuestionChart(data) {
+// Function to create question ratings charts
+function createQuestionCharts(questionGraphs) {
     const loading = document.getElementById("question-ratings-loading");
-    const canvas = document.getElementById("question-ratings-canvas");
+    const container = document.getElementById("question-charts-container");
     const error = document.getElementById("question-ratings-error");
     
     loading.style.display = "none";
-    canvas.style.display = "block";
     
-    if (window.questionChart) {
-        console.log("Destroying existing question chart");
-        window.questionChart.destroy();
+    // Clear existing charts
+    container.innerHTML = '';
+    
+    // Destroy existing charts
+    if (window.questionCharts) {
+        window.questionCharts.forEach(chart => {
+            if (chart) chart.destroy();
+        });
     }
+    window.questionCharts = [];
     
-    const ctx = canvas.getContext("2d");
-    window.questionChart = new Chart(ctx, {
-        type: "bar",
-        data: {
-            labels: data.labels,
-            datasets: [{
-                label: "Rating (Out of 100)",
-                data: data.values,
-                backgroundColor: "rgba(75, 192, 192, 0.8)",
-                borderColor: "rgba(75, 192, 192, 1)",
-                borderWidth: 1
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    max: 100,
+    console.log("Creating question charts with data:", questionGraphs);
+    
+    questionGraphs.forEach((questionData, index) => {
+        // Create chart container
+        const chartDiv = document.createElement('div');
+        chartDiv.style.marginBottom = '2rem';
+        const descriptionText = questionData.section_description ? `<div style="text-align:center;margin-top:10px;font-style:italic;color:#666;font-weight:500;">${questionData.section_name} - _${questionData.section_description}_</div>` : '';
+        chartDiv.innerHTML = `
+            <h4 style="color:#555;margin-bottom:1rem;">${questionData.title} (Out of 100)</h4>
+            <div style="position:relative;height:400px;max-width:100%;">
+                <canvas id="question-chart-${index}" style="max-width:100%;height:100% !important;"></canvas>
+            </div>
+            ${descriptionText}
+        `;
+        container.appendChild(chartDiv);
+        
+        // Create chart
+        const canvas = document.getElementById(`question-chart-${index}`);
+        const ctx = canvas.getContext("2d");
+        
+        const chart = new Chart(ctx, {
+            type: "bar",
+            data: {
+                labels: questionData.labels,
+                datasets: [{
+                    label: "Rating (Out of 100)",
+                    data: questionData.values,
+                    backgroundColor: "rgba(75, 192, 192, 0.8)",
+                    borderColor: "rgba(75, 192, 192, 1)",
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
                     title: {
-                        display: true,
-                        text: "Rating (Out of 100)"
+                        display: false
+                    },
+                    legend: {
+                        display: false
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return context.dataset.label + ': ' + context.parsed.y + '%';
+                            }
+                        }
+                    },
+                    alwaysVisibleValues: true
+                },
+                animation: {
+                    onComplete: function() {
+                        setTimeout(() => {
+                            const ctx = this.chart.ctx;
+                            ctx.font = 'bold 12px Arial';
+                            ctx.fillStyle = '#333';
+                            ctx.textAlign = 'center';
+                            ctx.textBaseline = 'bottom';
+                            
+                            this.data.datasets.forEach((dataset, i) => {
+                                const meta = this.getDatasetMeta(i);
+                                meta.data.forEach((bar, index) => {
+                                    const data = dataset.data[index];
+                                    if (data > 0) {
+                                        ctx.fillText(Math.round(data), bar.x, bar.y - 5);
+                                    }
+                                });
+                            });
+                        }, 100);
                     }
                 },
-                x: {
-                    title: {
-                        display: true,
-                        text: "Question Number"
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 110,
+                        title: {
+                            display: true,
+                            text: "Rating (Out of 100)"
+                        },
+                        ticks: {
+                            callback: function(value) {
+                                return value === 110 ? null : value;
+                            }
+                        }
+                    },
+                    x: {
+                        title: {
+                            display: true,
+                            text: "Question Number"
+                        }
                     }
                 }
-            },
-            plugins: {
-                title: {
-                    display: true,
-                    text: "Individual Question Ratings for This Assessment"
-                }
             }
-        }
+        });
+        
+        // Add custom method to draw values
+        chart.drawValues = function() {
+            const ctx = this.ctx;
+            ctx.font = 'bold 12px Arial';
+            ctx.fillStyle = '#333';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            
+            this.data.datasets.forEach((dataset, i) => {
+                const meta = this.getDatasetMeta(i);
+                meta.data.forEach((bar, index) => {
+                    const data = dataset.data[index];
+                    if (data > 0) {
+                        ctx.fillText(Math.round(data), bar.x, bar.y - 5);
+                    }
+                });
+            });
+        };
+        
+        // Draw values immediately and on resize
+        setTimeout(() => chart.drawValues(), 200);
+        chart.resize = function() {
+            Chart.prototype.resize.call(this);
+            setTimeout(() => this.drawValues(), 100);
+        };
+        
+        window.questionCharts.push(chart);
     });
     
-    console.log("Question chart created successfully");
+    console.log("Question charts created successfully");
 }
 
+// Member management functions
+let memberCounter = 1;
+
+function addMember() {
+    memberCounter++;
+    const container = document.getElementById('members-container');
+    const newMember = document.createElement('div');
+    newMember.className = 'member-entry';
+    newMember.setAttribute('data-member-id', memberCounter);
+    
+    newMember.innerHTML = `
+        <div style="position: relative;">
+            <button type="button" class="remove-member-btn" onclick="removeMember(this)" title="Remove member">
+                ×
+            </button>
+            <div class="form-group">
+                <label class="form-label">Name <span style="color: #dc3545;">*</span></label>
+                <input class="form-control" name="member_names[]" placeholder="Full Name" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Designation</label>
+                <input class="form-control" name="member_designations[]" placeholder="e.g. CEO, Plant Head">
+            </div>
+        </div>
+    `;
+    
+    container.appendChild(newMember);
+    
+    // Show remove buttons for all entries if there's more than one
+    updateRemoveButtons();
+}
+
+function removeMember(button) {
+    const memberEntry = button.closest('.member-entry');
+    memberEntry.remove();
+    
+    // Update remove buttons visibility
+    updateRemoveButtons();
+}
+
+function updateRemoveButtons() {
+    const memberEntries = document.querySelectorAll('.member-entry');
+    const removeButtons = document.querySelectorAll('.remove-member-btn');
+    
+    // Show remove buttons only if there's more than one member
+    removeButtons.forEach(button => {
+        button.style.display = memberEntries.length > 1 ? 'block' : 'none';
+    });
+}
+
+// Initialize remove buttons on page load
+document.addEventListener('DOMContentLoaded', function() {
+    updateRemoveButtons();
+});
 
 </script>
 
 <!-- Graph Modal (always present) -->
 <div id="graph-modal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,0.5);align-items:center;justify-content:center;z-index:9999;">
-    <div style="background:#fff;padding:2rem;border-radius:8px;max-width:95vw;max-height:95vh;overflow-y:auto;overflow-x:hidden;position:relative;">
-        <button onclick="document.getElementById('graph-modal').style.display='none'" style="position:absolute;top:1rem;right:1rem;font-size:1.5rem;background:none;border:none;cursor:pointer;">&times;</button>
+    <div style="background:#fff;padding:2rem;border-radius:8px;width:98vw;height:95vh;overflow-y:auto;overflow-x:hidden;position:relative;">
+        <button onclick="document.getElementById('graph-modal').style.display='none'" style="position:sticky;top:1rem;float:right;z-index:100;right:1rem;font-size:1.5rem;background:none;border:none;cursor:pointer;">&times;</button>
         <h3 style="margin-top:0;color:#333;">Assessment Analysis</h3>
         
-        <!-- Section Ratings Chart -->
-        <div style="margin-bottom: 2rem;">
-            <h4 style="color:#555;margin-bottom:1rem;">Section Ratings (Out of 100)</h4>
-            <div id="graph-loading" style="text-align:center;padding:1rem;color:#666;">
-                <div>Loading section ratings...</div>
-            </div>
-            <div style="position:relative;height:300px;max-width:100%;">
-                <canvas id="graph-canvas" style="display:none;max-width:100%;height:100% !important;"></canvas>
-            </div>
-            <div id="graph-error" style="display:none;text-align:center;padding:1rem;color:#c62828;background:#ffebee;border-radius:8px;"></div>
-        </div>
+                                      <!-- Section Ratings Charts -->
+               <div id="section-charts-container">
+                   <div id="graph-loading" style="text-align:center;padding:1rem;color:#666;">
+                       <div>Loading section ratings...</div>
+                   </div>
+                   <div id="graph-error" style="display:none;text-align:center;padding:1rem;color:#c62828;background:#ffebee;border-radius:8px;"></div>
+               </div>
         
-        <!-- Question Ratings Chart -->
-        <div>
-            <h4 style="color:#555;margin-bottom:1rem;">Individual Question Ratings (Out of 100)</h4>
-            <div id="question-ratings-loading" style="text-align:center;padding:1rem;color:#666;">
-                <div>Loading question ratings...</div>
-            </div>
-            <div style="position:relative;height:300px;max-width:100%;">
-                <canvas id="question-ratings-canvas" style="display:none;max-width:100%;height:100% !important;"></canvas>
-            </div>
-            <div id="question-ratings-error" style="display:none;text-align:center;padding:1rem;color:#c62828;background:#ffebee;border-radius:8px;"></div>
-        </div>
+                 <!-- Question Ratings Charts -->
+         <div id="question-charts-container">
+             <div id="question-ratings-loading" style="text-align:center;padding:1rem;color:#666;">
+                 <div>Loading question ratings...</div>
+             </div>
+             <div id="question-ratings-error" style="display:none;text-align:center;padding:1rem;color:#c62828;background:#ffebee;border-radius:8px;"></div>
+         </div>
     </div>
 </div>
 
-
+<!-- Copyright -->
+<div style="text-align: center; padding: 20px; margin-top: 30px; border-top: 1px solid #e0e0e0; color: #666; font-size: 14px;">
+    Copyright © Version 1.0 September 2025 Lean On Us Business Excellence
+</div>
 
 </body>
 </html>

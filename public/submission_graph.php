@@ -49,25 +49,94 @@ try {
         exit;
     }
     
-    $section_ratings = [];
+    // Group ratings by section and fill number
+    $section_fill_ratings = [];
     foreach ($ans as $a) {
         $section = $a['section_name'];
-        if (!isset($section_ratings[$section])) $section_ratings[$section] = [];
-        $section_ratings[$section][] = (int)$a['rating'];
+        $question_number = $a['question_number'];
+        
+        // Determine fill number based on question number pattern
+        $fill_number = 1; // Default to first fill
+        if (strpos($question_number, '_') !== false) {
+            // Extract fill number from question number like "1_1" -> fill 2
+            $parts = explode('_', $question_number);
+            if (count($parts) >= 2) {
+                $fill_number = intval($parts[1]) + 1;
+            }
+        }
+        
+        $section_key = $section . '_' . $fill_number;
+        if (!isset($section_fill_ratings[$section_key])) {
+            $section_fill_ratings[$section_key] = [];
+        }
+        $section_fill_ratings[$section_key][] = (int)$a['rating'];
     }
     
-    $labels = array_keys($section_ratings);
-    $data = [];
-    foreach ($labels as $section) {
-        $ratings = $section_ratings[$section];
-        $avg = count($ratings) ? array_sum($ratings)/count($ratings) : 0;
-        // Convert 1-5 scale to percentage (out of 100)
-        $percentage = round(($avg / 5) * 100, 2);
-        $data[] = $percentage;
+    // Group by fill number first, then by section
+    $fill_groups = [];
+    foreach ($section_fill_ratings as $section_key => $ratings) {
+        $parts = explode('_', $section_key);
+        $base_section = $parts[0];
+        $fill_num = isset($parts[1]) ? intval($parts[1]) : 1;
+        
+        if (!isset($fill_groups[$fill_num])) {
+            $fill_groups[$fill_num] = [];
+        }
+        $fill_groups[$fill_num][$base_section] = $ratings;
     }
     
-    // Get individual question ratings for this submission
-    $questionRatings = $pdo->prepare("SELECT question_number, rating FROM answers WHERE submission_id = ? AND rating IS NOT NULL ORDER BY 
+    // Create separate graphs for each fill
+    $fill_graphs = [];
+    foreach ($fill_groups as $fill_num => $sections) {
+        $labels = array_keys($sections);
+        $data = [];
+        
+        // Get section descriptions for this fill
+        $sectionDescriptions = [];
+        try {
+            $descStmt = $pdo->prepare("SELECT section_name, description FROM section_descriptions WHERE submission_id = ? AND fill_number = ?");
+            $descStmt->execute([$id, $fill_num]);
+            $descriptions = $descStmt->fetchAll(PDO::FETCH_ASSOC);
+            
+            foreach ($descriptions as $desc) {
+                $sectionDescriptions[$desc['section_name']] = $desc['description'];
+            }
+        } catch (Exception $e) {
+            error_log("Error fetching section descriptions: " . $e->getMessage());
+        }
+        
+        // Create enhanced labels with descriptions
+        $enhanced_labels = [];
+        foreach ($labels as $section) {
+            $ratings = $sections[$section];
+            // Ignore N/A ratings (0/5) in average calculation
+            $nonZeroRatings = array_values(array_filter($ratings, function ($r) {
+                return (int)$r > 0;
+            }));
+            $avg = count($nonZeroRatings) ? array_sum($nonZeroRatings) / count($nonZeroRatings) : 0;
+            $percentage = round(($avg / 5) * 100, 2);
+            $data[] = $percentage;
+            
+            // Create label with description if available
+            $description = isset($sectionDescriptions[$section]) ? trim($sectionDescriptions[$section]) : '';
+            if (!empty($description)) {
+                $enhanced_labels[] = $section . "\n_" . $description . "_";
+            } else {
+                $enhanced_labels[] = $section;
+            }
+        }
+        
+        $fill_label = $fill_num === 1 ? 'First Fill' : 'Fill ' . $fill_num;
+        $fill_graphs[] = [
+            "title" => "Section Ratings - " . $fill_label,
+            "labels" => $enhanced_labels,
+            "data" => $data
+        ];
+    }
+    
+    // Get individual question ratings grouped by section and fill
+    $questionRatings = $pdo->prepare("SELECT section_name, question_number, rating FROM answers WHERE submission_id = ? AND rating IS NOT NULL ORDER BY 
+        section_name,
         CASE 
             WHEN question_number REGEXP '^[0-9]+$' THEN CAST(question_number AS UNSIGNED)
             WHEN question_number REGEXP '^[0-9]+_[0-9]+$' THEN CAST(SUBSTRING_INDEX(question_number, '_', 1) AS UNSIGNED) * 1000 + CAST(SUBSTRING_INDEX(question_number, '_', -1) AS UNSIGNED)
@@ -76,40 +145,74 @@ try {
     $questionRatings->execute([$id]);
     $questionData = $questionRatings->fetchAll(PDO::FETCH_ASSOC);
     
-    $questionLabels = [];
-    $questionValues = [];
+    // Group questions by section and fill
+    $question_groups = [];
     foreach ($questionData as $q) {
-        $questionLabels[] = 'Q' . $q['question_number'];
-        // Convert 0-5 rating to 0-100 scale
-        $questionValues[] = round(($q['rating'] / 5) * 100, 1);
+        $section = $q['section_name'];
+        $question_number = $q['question_number'];
+        
+        // Determine fill number based on question number pattern
+        $fill_number = 1; // Default to first fill
+        if (strpos($question_number, '_') !== false) {
+            // Extract fill number from question number like "1_1" -> fill 2
+            $parts = explode('_', $question_number);
+            if (count($parts) >= 2) {
+                $fill_number = intval($parts[1]) + 1;
+            }
+        }
+        
+        $group_key = $section . '_' . $fill_number;
+        if (!isset($question_groups[$group_key])) {
+            $question_groups[$group_key] = [];
+        }
+        $question_groups[$group_key][] = [
+            'question_number' => $question_number,
+            'rating' => round(($q['rating'] / 5) * 100, 1)
+        ];
+    }
+    
+    // Create separate question graphs for each section and fill
+    $question_graphs = [];
+    foreach ($question_groups as $group_key => $questions) {
+        $parts = explode('_', $group_key);
+        $section = $parts[0];
+        $fill_num = isset($parts[1]) ? intval($parts[1]) : 1;
+        
+        // Get section description for this fill
+        $section_description = '';
+        try {
+            $descStmt = $pdo->prepare("SELECT description FROM section_descriptions WHERE submission_id = ? AND section_name = ? AND fill_number = ?");
+            $descStmt->execute([$id, $section, $fill_num]);
+            $desc = $descStmt->fetch(PDO::FETCH_ASSOC);
+            if ($desc && !empty(trim($desc['description']))) {
+                $section_description = trim($desc['description']);
+            }
+        } catch (Exception $e) {
+            error_log("Error fetching section description for question graph: " . $e->getMessage());
+        }
+        
+        $labels = [];
+        $values = [];
+        
+        foreach ($questions as $q) {
+            $labels[] = 'Q' . $q['question_number'];
+            $values[] = $q['rating'];
+        }
+        
+        $fill_label = $fill_num === 1 ? 'First Fill' : 'Fill ' . $fill_num;
+        
+        $question_graphs[] = [
+            "title" => "Individual Question Ratings - " . $section . " (" . $fill_label . ")",
+            "labels" => $labels,
+            "values" => $values,
+            "section_name" => $section,
+            "section_description" => $section_description
+        ];
     }
     
     $result = [
-        "type" => "bar",
-        "data" => [
-            "labels" => $labels,
-            "datasets" => [[
-                "label" => "Average Rating (%)",
-                "data" => $data,
-                "backgroundColor" => "#0d6efd"
-            ]]
-        ],
-        "options" => [
-            "responsive" => true,
-            "plugins" => [
-                "title" => ["display" => true, "text" => "Average Ratings by Section (%)"],
-                "legend" => ["display" => false]
-            ],
-            "scales" => [
-                "y" => ["beginAtZero" => true, "max" => 100]
-            ]
-        ]
-    ];
-    
-    // Add question ratings data to the response
-    $result["question_ratings"] = [
-        "labels" => $questionLabels,
-        "values" => $questionValues
+        "fill_graphs" => $fill_graphs,
+        "question_graphs" => $question_graphs
     ];
     
     error_log("Graph data generated: " . json_encode($result));
