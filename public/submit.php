@@ -1,9 +1,12 @@
 <?php
 // Minimal submit handler for v2
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
 require_once __DIR__ . '/../lib/bootstrap.php';
+
+// Check if the user is logged in
+if (!is_logged_in()) {
+    header('Location: login.php');
+    exit();
+}
 
 if (!isset($_SESSION['assessment_data'])) {
 	header('Location: index.php');

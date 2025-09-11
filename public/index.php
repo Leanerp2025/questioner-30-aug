@@ -2,15 +2,22 @@
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
 
-session_start();
 require_once '../lib/bootstrap.php';
+
+// Check if the user is logged in
+if (!is_logged_in()) {
+    header('Location: login.php');
+    exit();
+}
+
 ensure_schema();
 
 // if a new assessment is started, clear session
 if (isset($_GET['new'])) {
+    $user_id = $_SESSION['user_id'];
     $_SESSION = [];
-    session_destroy();
-    session_start();
+    $_SESSION['user_id'] = $user_id;
+    session_regenerate_id(true);
 }
 
 if (!isset($_SESSION['assessment_data'])) {
@@ -322,6 +329,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 <img src="logo/leanerp without BG.png" alt="LeanERP Logo" style="height: 70px; width: 160px; object-fit: contain; border-radius: 4px;">
 		</div>
 	</div>
+    <div style="text-align: right; padding: 10px;">
+        <a href="logout.php" class="btn btn-danger">Logout</a>
+    </div>
 	<div class="progress"><div class="bar" style="width:12.5%"></div></div>
 	</header>
 

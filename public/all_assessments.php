@@ -2,12 +2,19 @@
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
 
-session_start();
 require_once '../lib/bootstrap.php';
+
+// Check if the user is logged in
+if (!is_logged_in()) {
+    header('Location: login.php');
+    exit();
+}
+
 ensure_schema();
 $pdo = db();
 
 // Function to get question text based on section and question number
+if (!function_exists('getQuestionText')) {
 function getQuestionText($section_name, $question_number) {
     $questions = [];
     
@@ -134,27 +141,47 @@ function getQuestionText($section_name, $question_number) {
     // Fallback for unknown questions
     return "Question text not available";
 }
+}
+
+ 
 
 // Handle form submission for editing
 if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['form_type']) && $_POST['form_type'] === 'all_assessments_edit') {
     try {
         $pdo->beginTransaction();
+        $errors = [];
+        $warnings = [];
+        $updatedCount = 0;
 
-        // Combine member names and designations into comma-separated strings
-        $member_names = $_POST['member_names'] ?? [];
-        $member_designations = $_POST['member_designations'] ?? [];
-        $all_names = implode(', ', array_filter(array_map('trim', $member_names)));
-        $all_designations = implode(', ', array_map('trim', $member_designations));
+        // Optionally update submission metadata only if submission_id is provided
+        $submissionId = isset($_POST['submission_id']) && is_numeric($_POST['submission_id']) ? (int)$_POST['submission_id'] : 0;
+        if ($submissionId > 0) {
+            // Combine member names and designations into comma-separated strings
+            $member_names = $_POST['member_names'] ?? [];
+            $member_designations = $_POST['member_designations'] ?? [];
+            $all_names = implode(', ', array_filter(array_map('trim', $member_names)));
+            $all_designations = implode(', ', array_map('trim', $member_designations));
 
-        $stmt = $pdo->prepare("UPDATE submissions SET organization_name = ?, location = ?, assessment_date = ?, name = ?, designation = ? WHERE id = ?");
-        $stmt->execute([
-            $_POST['organization_name'],
-            $_POST['location'],
-            $_POST['assessment_date'],
-            $all_names,
-            $all_designations,
-            $_POST['submission_id']
-        ]);
+            // Fetch existing values to avoid undefined keys
+            $currStmt = $pdo->prepare("SELECT organization_name, location, assessment_date FROM submissions WHERE id = ?");
+            $currStmt->execute([$submissionId]);
+            $current = $currStmt->fetch(PDO::FETCH_ASSOC) ?: ['organization_name' => '', 'location' => '', 'assessment_date' => date('Y-m-d')];
+
+            $organization_name = isset($_POST['organization_name']) ? $_POST['organization_name'] : $current['organization_name'];
+            $location = isset($_POST['location']) ? $_POST['location'] : $current['location'];
+            $assessment_date = isset($_POST['assessment_date']) ? $_POST['assessment_date'] : $current['assessment_date'];
+
+            $stmt = $pdo->prepare("UPDATE submissions SET organization_name = ?, location = ?, assessment_date = ?, name = ?, designation = ? WHERE id = ?");
+            $stmt->execute([
+                $organization_name,
+                $location,
+                $assessment_date,
+                $all_names,
+                $all_designations,
+                $submissionId
+            ]);
+            $updatedCount += $stmt->rowCount();
+        }
         
         if (isset($_POST['answers']) && is_array($_POST['answers'])) {
             foreach ($_POST['answers'] as $answerId => $answerData) {
@@ -212,6 +239,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['form_type']) && $_POST
             $warnings[] = "No answer data received";
         }
         
+        // Commit DB changes
+        if ($pdo->inTransaction()) {
+            $pdo->commit();
+        }
+
         // Show success/error/warning messages
         $messageType = '';
         $messageText = '';
@@ -262,6 +294,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['form_type']) && $_POST
         }
         
     } catch (Exception $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         echo '<div style="position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 1001; background: #f8d7da; color: #721c24; padding: 15px 25px; border-radius: 8px; border: 1px solid #f5c6cb; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">';
         echo '❌ Database error: ' . htmlspecialchars($e->getMessage());
         echo '</div>';

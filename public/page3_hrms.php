@@ -1,6 +1,12 @@
 <?php
-session_start();
 require_once __DIR__ . '/../lib/bootstrap.php';
+
+// Check if the user is logged in
+if (!is_logged_in()) {
+    header('Location: login.php');
+    exit();
+}
+
 ensure_schema();
 if (empty($_SESSION['assessment_data']['organization_name'])) {
     header('Location: index.php');
@@ -502,9 +508,9 @@ $ratings = [
 
 <div class="sticky-banner">
     <div class="banner-left">
-        <img src="logo/Lean On Us.jpeg" alt="Lean On Us Logo" class="logo-img">
+        <img src="logo/lean on us without BG.png" alt="Lean On Us Logo" class="logo-img">
         <span class="banner-title">Lean On Us Business Excellence Assessment</span>
-        <img src="logo/LeanERP.jpeg" alt="LeanERP Logo" class="logo-img">
+        <img src="logo/leanerp without BG.png" alt="LeanERP Logo" class="logo-img">
         </div>
 </div>
 

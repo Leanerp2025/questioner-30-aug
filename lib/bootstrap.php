@@ -166,6 +166,60 @@ function ensure_schema(): void {
 	} catch (PDOException $e) {
 		error_log("Failed to create general_details table: " . $e->getMessage());
 	}
+    
+    
+    try {
+        // Check if users table exists
+        $tableExists = false;
+        try {
+            $pdo->query("SELECT 1 FROM users LIMIT 1");
+            $tableExists = true;
+        } catch (PDOException $e) {
+            $tableExists = false;
+        }
+
+        if (!$tableExists) {
+            $pdo->exec(
+                "CREATE TABLE users (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    email VARCHAR(255) NOT NULL UNIQUE,
+                    password VARCHAR(255) NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
+            );
+        }
+
+        // Migrate existing schema from username->email if needed
+        try {
+            $pdo->query("SELECT email FROM users LIMIT 1");
+        } catch (PDOException $e) {
+            // email column missing → add it
+            try { $pdo->exec("ALTER TABLE users ADD COLUMN email VARCHAR(255) NULL"); } catch (PDOException $e2) {}
+        }
+        // Backfill email from username when empty
+        try { $pdo->exec("UPDATE users SET email = username WHERE (email IS NULL OR email = '') AND username IS NOT NULL"); } catch (PDOException $e3) {}
+        // Add unique index on email if missing
+        try {
+            $idx = $pdo->query("SHOW INDEX FROM users WHERE Key_name = 'idx_users_email'");
+            if ($idx && $idx->rowCount() === 0) {
+                try { $pdo->exec("ALTER TABLE users ADD UNIQUE INDEX idx_users_email (email)"); } catch (PDOException $e4) {}
+            }
+        } catch (PDOException $e5) {}
+        // Make username column nullable to avoid NOT NULL constraint on insert (legacy)
+        try { $pdo->exec("ALTER TABLE users MODIFY COLUMN username VARCHAR(255) NULL"); } catch (PDOException $e6) {}
+        // Drop legacy username column if present (we now use email only)
+        try {
+            $col = $pdo->query("SHOW COLUMNS FROM `users` LIKE 'username'");
+            if ($col && $col->rowCount() > 0) {
+                $pdo->exec("ALTER TABLE users DROP COLUMN username");
+            }
+        } catch (PDOException $e7) {}
+        // Ensure column order: email before password for clarity
+        try { $pdo->exec("ALTER TABLE users MODIFY COLUMN email VARCHAR(255) NOT NULL AFTER id"); } catch (PDOException $e8) {}
+        try { $pdo->exec("ALTER TABLE users MODIFY COLUMN password VARCHAR(255) NOT NULL AFTER email"); } catch (PDOException $e9) {}
+    } catch (PDOException $e) {
+        error_log("Failed to create/migrate users table: " . $e->getMessage());
+    }
 
 	// Verify that the submissions table definitely exists before proceeding
 	try {
@@ -305,5 +359,46 @@ function ensure_schema(): void {
 
 // Automatically ensure schema on every load
 ensure_schema();
+
+session_start();
+
+function is_logged_in(): bool {
+    return isset($_SESSION['user_id']);
+}
+
+function login(int $user_id): void {
+    $_SESSION['user_id'] = $user_id;
+}
+
+function logout(): void {
+    unset($_SESSION['user_id']);
+    session_destroy();
+}
+
+function get_user_by_email(string $email) {
+    $pdo = db();
+    $stmt = $pdo->prepare("SELECT * FROM users WHERE email = ?");
+    $stmt->execute([$email]);
+    return $stmt->fetch(PDO::FETCH_ASSOC);
+}
+
+function create_user(string $email, string $password): void {
+    $pdo = db();
+    $hashed_password = password_hash($password, PASSWORD_DEFAULT);
+    // If legacy 'username' column exists, populate it with email for compatibility
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM `users` LIKE 'username'");
+        if ($col && $col->rowCount() > 0) {
+            $stmt = $pdo->prepare("INSERT INTO users (email, password, username) VALUES (?, ?, ?)");
+            $stmt->execute([$email, $hashed_password, $email]);
+            return;
+        }
+    } catch (PDOException $e) {
+        // fall through to email-only insert
+    }
+    $stmt = $pdo->prepare("INSERT INTO users (email, password) VALUES (?, ?)");
+    $stmt->execute([$email, $hashed_password]);
+}
+
 
 

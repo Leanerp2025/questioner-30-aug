@@ -1,11 +1,11 @@
 -- phpMyAdmin SQL Dump
--- version 5.2.1
+-- version 5.2.2
 -- https://www.phpmyadmin.net/
 --
--- Host: 127.0.0.1
--- Generation Time: Sep 01, 2025 at 01:38 PM
--- Server version: 10.4.32-MariaDB
--- PHP Version: 8.2.12
+-- Host: localhost
+-- Generation Time: Sep 11, 2025 at 09:57 AM
+-- Server version: 8.4.3
+-- PHP Version: 8.3.16
 
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
 START TRANSACTION;
@@ -28,14 +28,14 @@ SET time_zone = "+00:00";
 --
 
 CREATE TABLE `answers` (
-  `id` int(11) NOT NULL,
-  `submission_id` int(11) NOT NULL,
-  `section_name` varchar(32) NOT NULL,
-  `question_number` varchar(16) NOT NULL,
-  `rating` tinyint(4) DEFAULT NULL,
-  `remarks` text DEFAULT NULL,
-  `image_path` text DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+  `id` int NOT NULL,
+  `submission_id` int NOT NULL,
+  `section_name` varchar(32) COLLATE utf8mb4_general_ci NOT NULL,
+  `question_number` varchar(16) COLLATE utf8mb4_general_ci NOT NULL,
+  `rating` tinyint DEFAULT NULL,
+  `remarks` text COLLATE utf8mb4_general_ci,
+  `image_path` text COLLATE utf8mb4_general_ci,
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
@@ -203,27 +203,27 @@ INSERT INTO `answers` (`id`, `submission_id`, `section_name`, `question_number`,
 --
 
 CREATE TABLE `general_details` (
-  `id` int(11) NOT NULL,
-  `submission_id` int(11) NOT NULL,
-  `company_name` text DEFAULT NULL,
-  `annual_turnover` text DEFAULT NULL,
-  `number_of_units` text DEFAULT NULL,
-  `company_type` text DEFAULT NULL,
-  `plant_capacity` text DEFAULT NULL,
-  `total_manpower` text DEFAULT NULL,
-  `operating_hours` text DEFAULT NULL,
-  `number_of_dept` text DEFAULT NULL,
-  `ot_policy` text DEFAULT NULL,
-  `incentive_policy` text DEFAULT NULL,
-  `vision` text DEFAULT NULL,
-  `mission` text DEFAULT NULL,
-  `major_customers` text DEFAULT NULL,
-  `major_products` text DEFAULT NULL,
-  `required_improvements` text DEFAULT NULL,
-  `current_projects` text DEFAULT NULL,
-  `expansion_plan` text DEFAULT NULL,
-  `erp_usage` text DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+  `id` int NOT NULL,
+  `submission_id` int NOT NULL,
+  `company_name` text COLLATE utf8mb4_general_ci,
+  `annual_turnover` text COLLATE utf8mb4_general_ci,
+  `number_of_units` text COLLATE utf8mb4_general_ci,
+  `company_type` text COLLATE utf8mb4_general_ci,
+  `plant_capacity` text COLLATE utf8mb4_general_ci,
+  `total_manpower` text COLLATE utf8mb4_general_ci,
+  `operating_hours` text COLLATE utf8mb4_general_ci,
+  `number_of_dept` text COLLATE utf8mb4_general_ci,
+  `ot_policy` text COLLATE utf8mb4_general_ci,
+  `incentive_policy` text COLLATE utf8mb4_general_ci,
+  `vision` text COLLATE utf8mb4_general_ci,
+  `mission` text COLLATE utf8mb4_general_ci,
+  `major_customers` text COLLATE utf8mb4_general_ci,
+  `major_products` text COLLATE utf8mb4_general_ci,
+  `required_improvements` text COLLATE utf8mb4_general_ci,
+  `current_projects` text COLLATE utf8mb4_general_ci,
+  `expansion_plan` text COLLATE utf8mb4_general_ci,
+  `erp_usage` text COLLATE utf8mb4_general_ci,
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
@@ -245,12 +245,12 @@ INSERT INTO `general_details` (`id`, `submission_id`, `company_name`, `annual_tu
 --
 
 CREATE TABLE `section_descriptions` (
-  `id` int(11) NOT NULL,
-  `submission_id` int(11) NOT NULL,
-  `section_name` varchar(32) NOT NULL,
-  `fill_number` int(11) NOT NULL,
-  `description` text DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+  `id` int NOT NULL,
+  `submission_id` int NOT NULL,
+  `section_name` varchar(32) COLLATE utf8mb4_general_ci NOT NULL,
+  `fill_number` int NOT NULL,
+  `description` text COLLATE utf8mb4_general_ci,
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
@@ -274,14 +274,14 @@ INSERT INTO `section_descriptions` (`id`, `submission_id`, `section_name`, `fill
 --
 
 CREATE TABLE `submissions` (
-  `id` int(11) NOT NULL,
-  `organization_name` varchar(255) NOT NULL,
-  `location` varchar(255) DEFAULT NULL,
+  `id` int NOT NULL,
+  `organization_name` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
+  `location` varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL,
   `assessment_date` date NOT NULL,
-  `name` varchar(255) DEFAULT NULL,
-  `designation` varchar(255) DEFAULT NULL,
+  `name` varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `designation` varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL,
   `submitted_at` timestamp NULL DEFAULT NULL,
-  `finalized` tinyint(1) DEFAULT 0
+  `finalized` tinyint(1) DEFAULT '0'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
@@ -299,6 +299,26 @@ INSERT INTO `submissions` (`id`, `organization_name`, `location`, `assessment_da
 (8, 'LOUBE', '', '2025-09-01', 'Nithin R', 'SWE', '2025-09-01 06:24:00', 1),
 (9, 'LOUBE', '', '2025-09-01', 'Nithin R, N2', 'SWE, Unknown', '2025-09-01 09:18:38', 1),
 (10, '', '', '2025-09-01', '', '', '2025-09-01 10:26:22', 1);
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `users`
+--
+
+CREATE TABLE `users` (
+  `id` int NOT NULL,
+  `email` varchar(255) NOT NULL,
+  `password` varchar(255) NOT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+--
+-- Dumping data for table `users`
+--
+
+INSERT INTO `users` (`id`, `email`, `password`, `created_at`) VALUES
+(1, 'LeanERPsupport@leanonus.in', '$2y$10$ZgvFR426.YNCIAfYwhlPuOfBbi56jMZrCkA5cC7mGeuYT6QQpBmaS', '2025-09-11 09:49:06');
 
 --
 -- Indexes for dumped tables
@@ -330,6 +350,13 @@ ALTER TABLE `submissions`
   ADD PRIMARY KEY (`id`);
 
 --
+-- Indexes for table `users`
+--
+ALTER TABLE `users`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `idx_users_email` (`email`);
+
+--
 -- AUTO_INCREMENT for dumped tables
 --
 
@@ -337,25 +364,31 @@ ALTER TABLE `submissions`
 -- AUTO_INCREMENT for table `answers`
 --
 ALTER TABLE `answers`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=153;
+  MODIFY `id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=153;
 
 --
 -- AUTO_INCREMENT for table `general_details`
 --
 ALTER TABLE `general_details`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
+  MODIFY `id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
 
 --
 -- AUTO_INCREMENT for table `section_descriptions`
 --
 ALTER TABLE `section_descriptions`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=9;
+  MODIFY `id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=9;
 
 --
 -- AUTO_INCREMENT for table `submissions`
 --
 ALTER TABLE `submissions`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=11;
+  MODIFY `id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=11;
+
+--
+-- AUTO_INCREMENT for table `users`
+--
+ALTER TABLE `users`
+  MODIFY `id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

@@ -1,6 +1,11 @@
 <?php
 require_once __DIR__ . '/../lib/bootstrap.php';
 
+// Check if the user is logged in
+if (!is_logged_in()) {
+    header('Location: login.php');
+    exit();
+}
 // Function to get question text based on section and question number
 function getQuestionText($section_name, $question_number) {
     $questions = [];
